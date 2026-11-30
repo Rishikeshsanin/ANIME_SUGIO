@@ -89,26 +89,6 @@ class Catalog:
         excluded=set(seeds)|set(exclude)|set(negative)
         return self._select(indices,similarity,scores,strongest,score,excluded,count,variety,genre,format,max_episodes,exclude_genres,max_minutes)
 
-    def group_recommend(self,groups,count=24,exclude=(),max_episodes=None,max_minutes=None):
-        if not 2<=len(groups)<=4 or any(not 1<=len(g)<=6 for g in groups):raise ValueError("Use 2–4 viewers with 1–6 titles each")
-        resolved=[[self.resolve_title(title) for title in group] for group in groups]
-        all_ids=list(dict.fromkeys(i for group in resolved for i in group))
-        indices=[self.index(i) for i in all_ids]
-        matrix=self.engine.matrix
-        similarity=cosine_similarity(matrix[indices],matrix)
-        pos={aid:i for i,aid in enumerate(all_ids)}
-        affinities=np.stack([similarity[[pos[aid] for aid in dict.fromkeys(group)]].mean(axis=0) for group in resolved])
-        mean=affinities.mean(axis=0); minimum=affinities.min(axis=0)
-        strongest=similarity.max(axis=0)
-        score=.60*mean+.30*minimum+.10*self.engine.quality_norm
-        score[minimum<.12]=-1
-        items=self._select(indices,similarity,mean,strongest,score,set(all_ids)|set(exclude),count,.65,"","",max_episodes,(),max_minutes)
-        for item in items:
-            fit=affinities[:,self.index(item["id"])]
-            item["viewer_affinity"]=[round(float(x),3) for x in fit]
-            item["minimum_affinity"]=round(float(fit.min()),3)
-        return {"viewers":[[self.item(self.index(aid))["title"] for aid in group] for group in resolved],"items":items}
-
     def _select(self,indices,similarity,scores,strongest,score,excluded,count,variety,genre,format,max_episodes,exclude_genres,max_minutes):
         matrix=self.engine.matrix
         excluded_genres=set(exclude_genres)

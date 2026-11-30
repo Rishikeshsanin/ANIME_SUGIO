@@ -23,5 +23,6 @@ def test_current_catalog():
 
     smart=c.smart_search("Like Cowboy Bebop; under 30 episodes; without Romance")
     assert smart["items"] and all(x["episodes"]<=30 and "Romance" not in x["genres"] for x in smart["items"])
-    group=c.group_recommend([["Cowboy Bebop"],["Samurai Champloo"]])
-    assert group["items"] and all(len(x["viewer_affinity"])==2 for x in group["items"])
+    from sugio.group import group_recommend
+    group=group_recommend(c,[[c.resolve_title("Cowboy Bebop")],[c.resolve_title("Samurai Champloo")]])
+    assert group and all(len(x["member_fits"])==2 for x in group)
