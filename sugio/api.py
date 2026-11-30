@@ -9,11 +9,24 @@ from .engine import VIBES
 
 ROOT=Path(__file__).resolve().parents[1]
 app=FastAPI(title="ANIME SUGIO",version="2.0.0-dev")
+
+@app.middleware("http")
+async def security_headers(request,call_next):
+    response=await call_next(request)
+    response.headers["X-Content-Type-Options"]="nosniff"
+    response.headers["Referrer-Policy"]="no-referrer"
+    response.headers["X-Frame-Options"]="DENY"
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"]="no-store"
+    return response
 @lru_cache(maxsize=1)
 def catalog():
     path=ROOT/"data/catalog.csv"
     if not path.is_file():raise HTTPException(503,"Catalog not prepared. See README.")
     return Catalog(path)
+
+class TasteRequest(BaseModel):
+    ids:list[int]=Field(default_factory=list,max_length=5000)
 
 class Recommendation(BaseModel):
     seeds:list[int]=Field(min_length=1,max_length=12)
@@ -52,6 +65,10 @@ def recommend(body:Recommendation):
     try:return {"items":catalog().recommend(**body.model_dump())}
     except KeyError:raise HTTPException(404,"Unknown favorite or feedback title")
     except ValueError as e:raise HTTPException(422,str(e))
+
+@app.post("/api/taste")
+def taste(body:TasteRequest):
+    return catalog().taste(body.ids)
 
 @app.get("/api/compare")
 def compare(a:int,b:int):

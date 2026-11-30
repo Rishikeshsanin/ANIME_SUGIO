@@ -22,3 +22,15 @@ jobs:
       - run: python -m compileall -q sugio tools
       - run: node --check web/app.js
       - run: python -m pytest -q tests
+      - run: python -m playwright install chromium
+      - name: Browser acceptance
+        run: |
+          python -m uvicorn sugio.api:app --host 127.0.0.1 --port 8000 > /tmp/sugio-server.log 2>&1 &
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8000/api/health > /dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail http://127.0.0.1:8000/api/health
+          python tests/browser_smoke.py

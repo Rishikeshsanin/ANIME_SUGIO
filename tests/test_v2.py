@@ -54,3 +54,7 @@ def test_real_catalog():
         assert r and all(x["id"]!=seed for x in r)
         assert len({x["id"] for x in r})==len(r)
         assert r==c.recommend([seed])
+
+def test_taste_and_search_normalization(c):
+    assert c.search("hero-alpha")["items"][0]["id"]==1
+    assert c.taste([1,1,2,5,999])=={"matched":2,"genres":[{"name":"Action","titles":2},{"name":"Comedy","titles":2}]}
