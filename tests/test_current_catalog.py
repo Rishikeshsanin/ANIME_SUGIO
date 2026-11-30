@@ -17,3 +17,6 @@ def test_current_catalog():
     assert c.discover(["Action"])
     r=c.recommend([1])
     assert r and all(x["id"]!=1 for x in r)
+
+    assert c.compare(1,r[0]["id"])["rating_gap"] is None
+    assert c.compare(1,r[0]["id"])["audience_gap"] is None

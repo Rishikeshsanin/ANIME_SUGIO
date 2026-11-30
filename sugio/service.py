@@ -73,7 +73,7 @@ class Catalog:
         similarity=cosine_similarity(matrix[indices],matrix)
         scores=similarity.mean(axis=0)
         strongest=similarity.max(axis=0)
-        neg_idx=[self.index(i) for i in dict.fromkeys(negative)]
+        neg_idx=[self.by_id[i] for i in dict.fromkeys(negative) if i in self.by_id]
         penalty=cosine_similarity(matrix[neg_idx],matrix).max(axis=0) if neg_idx else np.zeros(len(self.df))
         score=.78*scores+.15*strongest+.07*self.engine.quality_norm-.18*penalty
         excluded=set(seeds)|set(exclude)|set(negative)
@@ -104,6 +104,22 @@ class Catalog:
             out.append({**self.item(i),"relevance":round(float(scores[i]),3),"rank_score":round(best_score,4),"reason":f"Closest to {self.df.iloc[nearest]['name']}"+("; shared "+", ".join(shared[:4]) if shared else "; shared catalog features")})
         return out
 
+    def compare(self,a,b):
+        i,j=self.index(a),self.index(b)
+        result=self.engine.compare(i,j)
+        similarity=result["semantic"]; overlap=result["genre_jaccard"]
+        valid_rating=self.ratings[i]>0 and self.ratings[j]>0
+        valid_members=self.members[i]>0 and self.members[j]>0
+        weighted=[(.43,similarity),(.29,overlap),(.06,float(result["type_match"]))]
+        if valid_rating:weighted.append((.12,max(0,1-result["rating_gap"]/5)))
+        else:result["rating_gap"]=None
+        if valid_members:
+            pa,pb=np.log1p(self.members[i]),np.log1p(self.members[j]);weighted.append((.10,1-abs(pa-pb)/max(pa,pb)))
+        else:result["audience_gap"]=None
+        result["compatibility"]=round(100*sum(w*s for w,s in weighted)/sum(w for w,_ in weighted))
+        result["relationship"]="Content comparison"
+        result["relationship_copy"]="Catalog-based similarity; missing rating or audience signals are omitted rather than treated as matches."
+        return result
     def discover(self,genres,count=36):
         target=set(genres); candidates=[]
         for i,gs in enumerate(self.genre_sets):

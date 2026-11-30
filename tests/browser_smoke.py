@@ -22,11 +22,16 @@ with sync_playwright() as p:
     assert not page.get_by_role("heading",name="One Punch Man",exact=True).count()
     page.get_by_role("button",name="My library",exact=True).click()
     expect(page.get_by_role("heading",name="One Punch Man",exact=True)).to_be_visible()
+    page.get_by_label("Status").select_option("watching")
+    expect(page.get_by_label("Favorite One Punch Man")).to_be_checked()
+    page.get_by_label("Personal rating").select_option("9")
     page.get_by_label("Episodes watched for One Punch Man").fill("3")
     page.get_by_label("Episodes watched for One Punch Man").press("Tab")
     page.reload()
     page.get_by_role("button",name="My library",exact=True).click()
     expect(page.get_by_label("Episodes watched for One Punch Man")).to_have_value("3")
+    expect(page.get_by_label("Personal rating")).to_have_value("9")
+    expect(page.get_by_label("Favorite One Punch Man")).to_be_checked()
     with page.expect_download() as d:
         page.get_by_role("button",name="Export library").click()
     assert d.value.suggested_filename=="sugio-library.json"

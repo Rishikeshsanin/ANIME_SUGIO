@@ -58,3 +58,13 @@ def test_real_catalog():
 def test_taste_and_search_normalization(c):
     assert c.search("hero-alpha")["items"][0]["id"]==1
     assert c.taste([1,1,2,5,999])=={"matched":2,"genres":[{"name":"Action","titles":2},{"name":"Comedy","titles":2}]}
+
+def test_compare_unknown_and_request_budget(c,monkeypatch):
+    monkeypatch.setattr(api,"catalog",lambda:c)
+    client=TestClient(api.app)
+    assert client.post("/api/recommend",content=b" "*131073).status_code==413
+    assert c.recommend([1],negative=[999])==c.recommend([1])
+    c.ratings[0]=0;c.members[0]=0
+    result=c.compare(1,2)
+    assert result["rating_gap"] is None and result["audience_gap"] is None
+    assert 0<=result["compatibility"]<=100

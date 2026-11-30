@@ -1,6 +1,8 @@
 from functools import lru_cache
 from pathlib import Path
 import os
+from threading import BoundedSemaphore
+from fastapi.responses import JSONResponse
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -13,6 +15,10 @@ app=FastAPI(title="ANIME SUGIO",version="2.0.0-dev")
 
 @app.middleware("http")
 async def security_headers(request,call_next):
+    if request.method=="POST" and request.url.path.startswith("/api/"):
+        length=request.headers.get("content-length")
+        if length is None or not length.isdecimal():return JSONResponse({"detail":"Content-Length required"},status_code=411)
+        if int(length)>131072:return JSONResponse({"detail":"Request body exceeds 128 KiB"},status_code=413)
     response=await call_next(request)
     response.headers["X-Content-Type-Options"]="nosniff"
     response.headers["Referrer-Policy"]="no-referrer"
@@ -61,11 +67,15 @@ def detail(anime_id:int):
     if c.adult[i]:raise HTTPException(404,"Anime not found")
     return c.item(i)
 
+RANKING_SLOTS=BoundedSemaphore(2)
+
 @app.post("/api/recommend")
 def recommend(body:Recommendation):
+    if not RANKING_SLOTS.acquire(blocking=False):raise HTTPException(429,"Recommendation service busy; retry shortly")
     try:return {"items":catalog().recommend(**body.model_dump())}
-    except KeyError:raise HTTPException(404,"Unknown favorite or feedback title")
+    except KeyError:raise HTTPException(404,"Unknown favorite title")
     except ValueError as e:raise HTTPException(422,str(e))
+    finally:RANKING_SLOTS.release()
 
 @app.post("/api/taste")
 def taste(body:TasteRequest):
@@ -77,7 +87,7 @@ def compare(a:int,b:int):
     try:i,j=c.index(a),c.index(b)
     except KeyError:raise HTTPException(404,"Anime not found")
     if c.adult[i] or c.adult[j]:raise HTTPException(404,"Anime not found")
-    return {"a":c.item(i),"b":c.item(j),**c.engine.compare(i,j)}
+    return {"a":c.item(i),"b":c.item(j),**c.compare(a,b)}
 
 @app.get("/api/discover")
 def discover(vibe:str=Query(...,max_length=80)):

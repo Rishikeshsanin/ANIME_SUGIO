@@ -9,7 +9,7 @@ Python 3.12 recommended. In a fresh disposable environment without credentials:
 ```sh
 python -m venv .venv
 # Activate the environment for your OS.
-python -m pip install -r requirements-v2.txt
+python -m pip install -r requirements-v2.lock.txt
 python tools/convert_catalog.py
 python -m uvicorn sugio.api:app --host 127.0.0.1 --port 8000
 ```
@@ -38,3 +38,5 @@ SUGIO_CATALOG=data/catalog-current.csv python -m uvicorn sugio.api:app --host 12
 ```
 
 The pinned 2026-47 upstream snapshot is a separate ODbL/DbCL database, not a merge with legacy data. See [data/ATTRIBUTION.md](data/ATTRIBUTION.md). The new catalog has synonyms, first-release season/year, status, studio and related title IDs. No fake ratings, audience figures, exact episode schedules or unlicensed artwork. Current import and tests require fresh CI; no release claim.
+
+Quality iteration: exact resolved version lock from green Chromium run 46481095516 (not a hash lock); request-body and ranking concurrency bounds; separate favorites and watch status, personal ratings, cross-tab sync and clear/export controls; comparison excludes missing signals; reproducible runner benchmark (not a user relevance study). Fresh CI required.
