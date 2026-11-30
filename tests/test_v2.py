@@ -77,3 +77,25 @@ def test_smart_search(c,monkeypatch):
     assert all(x["episodes"]<=12 and "Mystery" not in x["genres"] for x in smart.json()["items"])
     assert client.post("/api/smart-search",json={"query":"Like Hero Alpha; unknown instruction"}).status_code==422
     assert c.smart_search("Like Hero Alpha; within 60 minutes")["items"]==[]
+
+def test_related_snapshot_order_and_restricted(tmp_path,monkeypatch):
+    import json
+    rows=[
+        (1,"Original","Action","TV",12,8,100,"action hero",2020,"SPRING",[2,3,4,5,2,1,999]),
+        (2,"Earlier film","Action","Movie",1,8,100,"action hero",2019,"FALL",[]),
+        (3,"Later show","Action","TV",12,8,100,"action hero",2021,"WINTER",[]),
+        (4,"Restricted","Hentai","TV",12,8,100,"action hero",2018,"WINTER",[]),
+        (5,"Undated","Action","TV",12,8,100,"action hero",None,"",[]),
+    ]
+    frame=pd.DataFrame(rows,columns=["anime_id","name","genre","type","episodes","rating","members","tags","year","season","related_ids"])
+    frame["related_ids"]=frame["related_ids"].map(json.dumps)
+    path=tmp_path/"relations.csv"
+    frame.to_csv(path,index=False)
+    cat=Catalog(path)
+    monkeypatch.setattr(api,"catalog",lambda:cat)
+    client=TestClient(api.app)
+    data=client.get("/api/anime/1/related").json()
+    assert [x["id"] for x in data["items"]]==[2,3,5] and data["total"]==3
+    assert client.get("/api/anime/1/related?limit=1").json()["items"][0]["id"]==2
+    assert client.get("/api/anime/4/related").status_code==404
+    assert client.get("/api/anime/999/related").status_code==404

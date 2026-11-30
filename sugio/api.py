@@ -114,6 +114,11 @@ def detail(anime_id:int):
     if c.adult[i]:raise HTTPException(404,"Anime not found")
     return c.item(i)
 
+@app.get("/api/anime/{anime_id}/related")
+def related(anime_id:int,limit:int=Query(36,ge=1,le=60)):
+    try:return catalog().related(anime_id,limit)
+    except KeyError:raise HTTPException(404,"Anime not found")
+
 RANKING_SLOTS=BoundedSemaphore(1 if PRODUCTION else 2)
 
 @app.post("/api/recommend")

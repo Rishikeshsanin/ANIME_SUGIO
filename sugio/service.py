@@ -51,6 +51,15 @@ class Catalog:
     def item(self,i):
         r=self.df.iloc[i]
         return {"id":int(r.anime_id),"title":str(r["name"]),"genres":clean_genres(r.genre),"format":str(r.type),"episodes":safe_int(r.episodes) or None,"rating":safe_float(r.rating) or None,"members":safe_int(r.members) or None,"year":safe_int(self.optional(i,"year")) or None,"season":self.optional(i,"season"),"status":self.optional(i,"status"),"studios":self.list_field(i,"studios"),"aliases":self.list_field(i,"aliases"),"related_ids":[x for x in self.list_field(i,"related_ids") if type(x) is int and x in self.by_id and not self.adult[self.by_id[x]]],"duration_seconds":safe_int(self.optional(i,"duration_seconds")) or None}
+    def related(self,anime_id,limit=36):
+        i=self.index(anime_id)
+        if self.adult[i]:raise KeyError("Anime not found")
+        ids={x for x in self.list_field(i,"related_ids") if type(x) is int and x in self.by_id and x!=anime_id and not self.adult[self.by_id[x]]}
+        # The source publishes untyped related IDs, not canon or sequel edges.
+        items=[self.item(self.by_id[aid]) for aid in ids]
+        seasons={"WINTER":0,"SPRING":1,"SUMMER":2,"FALL":3}
+        items.sort(key=lambda row:(row["year"] is None,row["year"] or 0,seasons.get(row["season"],4),normalize_title(row["title"]),row["id"]))
+        return {"anchor":self.item(i),"items":items[:limit],"total":len(items),"ordering":"Known first-release year/season; relationship types and canon order are not available."}
     def search(self,q="",genre="",format="",limit=24,offset=0,year=None,season="",status=""):
         q=normalize_title(q)
         q=self.aliases.get(q,q)

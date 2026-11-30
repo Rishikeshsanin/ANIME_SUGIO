@@ -32,3 +32,7 @@ def test_current_catalog():
     # This pinned snapshot has no common candidates above the stricter floor for
     # this specific pair. An honest empty result is required, not padded picks.
     assert group_recommend(c,[[cowboy],[c.resolve_title("Samurai Champloo")]])==[]
+
+    timeline=c.related(1)
+    assert timeline['anchor']['id']==1 and all(x['id']!=1 for x in timeline['items'])
+    assert len({x['id'] for x in timeline['items']})==len(timeline['items'])

@@ -45,3 +45,5 @@ nav button[aria-current=true]{background:#302547;border-color:#725aa2;color:#f1e
 .airing-status{font-size:.72rem;text-transform:capitalize;color:#e9c5ff;font-weight:600;align-self:start;border:1px solid #69547e;border-radius:20px;padding:3px 8px}
 @media(max-width:600px){header{position:relative}.hero-emblem{opacity:.12;right:0}.hero-pills{gap:5px}.hero-pills span{font-size:.67rem}.section-heading{align-items:start}.card .actions{grid-template-columns:1fr}.art-caption{font-size:.48rem}.archive-note{font-size:.68rem}}
 @media(prefers-reduced-motion:reduce){.card{transition:none}.card:hover{transform:none}}
+
+.related-timeline{border-top:1px solid var(--line);padding-top:14px;display:grid;gap:9px}.related-row{display:grid;grid-template-columns:minmax(65px,90px) minmax(0,1fr);gap:10px;align-items:center;border-top:1px solid var(--line);padding:8px 0}.related-row button{text-align:left;overflow-wrap:anywhere}.external-catalog{color:var(--accent);padding:8px;text-underline-offset:3px}.detail-body details{border:1px solid var(--line);border-radius:10px;padding:10px;overflow-wrap:anywhere}.detail-body summary{cursor:pointer}.detail-body details p{margin-top:8px}
