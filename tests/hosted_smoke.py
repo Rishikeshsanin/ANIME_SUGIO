@@ -7,7 +7,13 @@ with sync_playwright() as p:
     context=browser.new_context(viewport={"width":1366,"height":900})
     page=context.new_page()
     errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
-    page.goto(BASE,wait_until="domcontentloaded",timeout=120000)
+    with page.expect_response(lambda response: response.url==BASE+"/api/bootstrap" and response.status==200,timeout=120000) as bootstrap:
+        page.goto(BASE,wait_until="domcontentloaded",timeout=120000)
+    data=bootstrap.value.json()
+    assert data["health"]["titles"]==31011
+    assert len(data["page"]["items"])==24
+    expect(page.locator("#catalog-retry")).to_be_hidden()
+    print("Verified repaired deployment: bootstrap returned 31,011 catalog records and 24 initial titles")
     expect(page.locator("#catalog-status")).to_contain_text("31,011",timeout=120000)
     expect(page.locator("article.card").first).to_be_visible(timeout=90000)
     print("Hosted catalog loaded:",page.locator("article.card").count())
