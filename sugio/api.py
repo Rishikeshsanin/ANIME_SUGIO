@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+import os
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -21,7 +22,7 @@ async def security_headers(request,call_next):
     return response
 @lru_cache(maxsize=1)
 def catalog():
-    path=ROOT/"data/catalog.csv"
+    path=Path(os.environ.get("SUGIO_CATALOG",str(ROOT/"data/catalog.csv")))
     if not path.is_file():raise HTTPException(503,"Catalog not prepared. See README.")
     return Catalog(path)
 
@@ -41,11 +42,11 @@ class Recommendation(BaseModel):
 @app.get("/api/health")
 def health():
     c=catalog()
-    return {"status":"ready","titles":len(c.df),"snapshot":"legacy; freshness and license unverified"}
+    return {"status":"ready","titles":len(c.df),"snapshot":c.manifest.get("release") if c.manifest else "legacy; freshness and license unverified","source":c.manifest.get("source") if c.manifest else "legacy user-supplied snapshot","license":c.manifest.get("license") if c.manifest else None,"has_seasons":"year" in c.df.columns}
 
 @app.get("/api/catalog")
-def search(q:str=Query("",max_length=120),genre:str=Query("",max_length=80),format:str=Query("",max_length=30),limit:int=Query(24,ge=1,le=60),offset:int=Query(0,ge=0,le=12000)):
-    return catalog().search(q,genre,format,limit,offset)
+def search(q:str=Query("",max_length=120),genre:str=Query("",max_length=80),format:str=Query("",max_length=30),limit:int=Query(24,ge=1,le=60),offset:int=Query(0,ge=0,le=100000),year:int|None=Query(None,ge=1907,le=2100),season:str=Query("",max_length=10),status:str=Query("",max_length=10)):
+    return catalog().search(q,genre,format,limit,offset,year,season,status)
 
 @app.get("/api/options")
 def options():
@@ -82,8 +83,7 @@ def compare(a:int,b:int):
 def discover(vibe:str=Query(...,max_length=80)):
     if vibe not in VIBES:raise HTTPException(404,"Unknown mood")
     c=catalog()
-    ids=c.engine.discover(VIBES[vibe]["genres"],count=60)
-    return {"items":[c.item(i) for i in ids if not c.adult[i]][:36]}
+    return {"items":c.discover(VIBES[vibe]["genres"])}
 
 app.mount("/static",StaticFiles(directory=ROOT/"web"),name="static")
 @app.get("/")

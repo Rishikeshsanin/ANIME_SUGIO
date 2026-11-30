@@ -5,3 +5,7 @@ __pycache__/
 .env
 .env.*
 !.env.example
+
+data/catalog.csv
+data/catalog-current.csv
+data/catalog-current.manifest.json

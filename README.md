@@ -27,3 +27,14 @@ The copied catalog is static; original provenance, snapshot date and redistribut
 See QA_REPORT.md for historical legacy evidence, not current v2 evidence.
 
 Second iteration adds normalized title search, filter-before-candidate-cutoff, genuine descriptive genre taste metrics, native accessible details dialog, recommendation controls and Chromium smoke across 320/390/768/1366 widths. First CI 46480738562 converted 12,017 rows / 12,015 unique titles and passed 4 tests; second iteration requires fresh verification. No licensed poster provider enabled.
+
+## Optional newer catalog (separate licensed source)
+
+```sh
+python tools/import_open_catalog.py
+# Linux/macOS:
+SUGIO_CATALOG=data/catalog-current.csv python -m uvicorn sugio.api:app --host 127.0.0.1 --port 8000
+# PowerShell: set $env:SUGIO_CATALOG="data/catalog-current.csv" before starting uvicorn.
+```
+
+The pinned 2026-47 upstream snapshot is a separate ODbL/DbCL database, not a merge with legacy data. See [data/ATTRIBUTION.md](data/ATTRIBUTION.md). The new catalog has synonyms, first-release season/year, status, studio and related title IDs. No fake ratings, audience figures, exact episode schedules or unlicensed artwork. Current import and tests require fresh CI; no release claim.

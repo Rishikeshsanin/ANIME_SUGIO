@@ -2,6 +2,8 @@
 from pathlib import Path
 import re
 import unicodedata
+import json
+import hashlib
 import numpy as np
 from sklearn.metrics.pairwise import cosine_similarity
 from .engine import AnimeEngine, clean_genres, franchise_key, safe_float, safe_int
@@ -12,6 +14,12 @@ def normalize_title(value):
 
 class Catalog:
     def __init__(self,path:Path):
+        self.path=Path(path)
+        self.manifest=None
+        manifest=self.path.with_suffix('.manifest.json')
+        if manifest.is_file():
+            self.manifest=json.loads(manifest.read_text(encoding='utf-8'))
+            if self.manifest.get('derived_sha256')!=hashlib.sha256(self.path.read_bytes()).hexdigest():raise ValueError('Catalog manifest digest mismatch')
         self.engine=AnimeEngine(path)
         self.df=self.engine.df
         ids=self.df.anime_id.tolist()
@@ -19,6 +27,7 @@ class Catalog:
             raise ValueError("Catalog identifiers must be positive and unique")
         self.by_id={int(i):n for n,i in enumerate(ids)}
         self.titles=[normalize_title(v) for v in self.df.name]
+        self.search_titles=[self.titles[i]+' '+normalize_title(' '.join(self.list_field(i,'aliases'))) for i in range(len(self.df))]
         self.genre_sets=[set(clean_genres(g)) for g in self.df.genre]
         self.formats=self.df.type.to_numpy()
         self.ratings=self.df.rating.to_numpy(dtype=float)
@@ -26,22 +35,34 @@ class Catalog:
         self.episodes=self.df.episodes_num.to_numpy(dtype=float)
         self.aliases={"attack on titan":"shingeki no kyojin","demon slayer":"kimetsu no yaiba","my hero academia":"boku no hero academia"}
         self.adult=np.array([bool(set(clean_genres(g)) & {"Hentai","Erotica","Rx"}) for g in self.df.genre])
+    def list_field(self,i,name):
+        if name not in self.df.columns:return []
+        try:
+            value=json.loads(self.df[name].iat[i]);return value if isinstance(value,list) else []
+        except (ValueError,TypeError):return []
+    def optional(self,i,name):
+        if name not in self.df.columns:return None
+        value=self.df[name].iat[i]
+        return str(value) if str(value) else None
     def index(self,anime_id):
         if anime_id not in self.by_id: raise KeyError("Anime not found")
         return self.by_id[anime_id]
     def item(self,i):
         r=self.df.iloc[i]
-        return {"id":int(r.anime_id),"title":str(r["name"]),"genres":clean_genres(r.genre),"format":str(r.type),"episodes":safe_int(r.episodes) or None,"rating":safe_float(r.rating) or None,"members":safe_int(r.members)}
-    def search(self,q="",genre="",format="",limit=24,offset=0):
+        return {"id":int(r.anime_id),"title":str(r["name"]),"genres":clean_genres(r.genre),"format":str(r.type),"episodes":safe_int(r.episodes) or None,"rating":safe_float(r.rating) or None,"members":safe_int(r.members) or None,"year":safe_int(self.optional(i,"year")) or None,"season":self.optional(i,"season"),"status":self.optional(i,"status"),"studios":self.list_field(i,"studios"),"aliases":self.list_field(i,"aliases"),"related_ids":[x for x in self.list_field(i,"related_ids") if type(x) is int and x in self.by_id and not self.adult[self.by_id[x]]],"duration_seconds":safe_int(self.optional(i,"duration_seconds")) or None}
+    def search(self,q="",genre="",format="",limit=24,offset=0,year=None,season="",status=""):
         q=normalize_title(q)
         q=self.aliases.get(q,q)
         ranked=[]
         tokens=q.split()
         for i,title in enumerate(self.titles):
-            if self.adult[i] or (tokens and not all(t in title for t in tokens)): continue
+            if self.adult[i] or (tokens and not all(t in self.search_titles[i] for t in tokens)): continue
+            if year is not None and safe_int(self.optional(i,"year"))!=year:continue
+            if season and self.optional(i,"season")!=season:continue
+            if status and self.optional(i,"status")!=status:continue
             if genre and genre not in self.genre_sets[i]: continue
             if format and self.formats[i]!=format: continue
-            ranked.append((i,(3 if title==q else 2 if title.startswith(q) else 1 if q in title else 0,self.ratings[i],self.members[i])))
+            ranked.append((i,(3 if title==q else 2 if title.startswith(q) else 1 if q in title else 0,self.ratings[i],self.members[i],safe_int(self.optional(i,"year")))))
         ranked.sort(key=lambda x:x[1],reverse=True)
         return {"items":[self.item(i) for i,_ in ranked[offset:offset+limit]],"total":len(ranked)}
     def recommend(self,seeds,exclude=(),negative=(),count=24,variety=.65,genre="",format="",max_episodes=None):
@@ -83,6 +104,21 @@ class Catalog:
             out.append({**self.item(i),"relevance":round(float(scores[i]),3),"rank_score":round(best_score,4),"reason":f"Closest to {self.df.iloc[nearest]['name']}"+("; shared "+", ".join(shared[:4]) if shared else "; shared catalog features")})
         return out
 
+    def discover(self,genres,count=36):
+        target=set(genres); candidates=[]
+        for i,gs in enumerate(self.genre_sets):
+            if self.adult[i] or not target&gs:continue
+            fit=len(target&gs)/max(1,len(target))
+            score=fit*.65+len(target&gs)/max(1,len(gs))*.2+self.engine.quality_norm[i]*.1+self.engine.popularity_norm[i]*.05
+            candidates.append((i,score))
+        candidates.sort(key=lambda x:(-x[1],self.titles[x[0]]))
+        seen={};out=[]
+        for i,_ in candidates:
+            key=franchise_key(self.titles[i]) or self.titles[i]
+            if seen.get(key,0)>=2:continue
+            seen[key]=seen.get(key,0)+1;out.append(self.item(i))
+            if len(out)>=count:break
+        return out
     def taste(self,ids):
         from collections import Counter
         genres=Counter()
