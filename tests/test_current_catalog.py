@@ -20,3 +20,8 @@ def test_current_catalog():
 
     assert c.compare(1,r[0]["id"])["rating_gap"] is None
     assert c.compare(1,r[0]["id"])["audience_gap"] is None
+
+    smart=c.smart_search("Like Cowboy Bebop; under 30 episodes; without Romance")
+    assert smart["items"] and all(x["episodes"]<=30 and "Romance" not in x["genres"] for x in smart["items"])
+    group=c.group_recommend([["Cowboy Bebop"],["Samurai Champloo"]])
+    assert group["items"] and all(len(x["viewer_affinity"])==2 for x in group["items"])

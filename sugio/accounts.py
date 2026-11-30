@@ -59,8 +59,11 @@ class Credentials(BaseModel):
     username:str=Field(max_length=64)
     password:SecretStr
 
-class Password(BaseModel):
-    model_config=ConfigDict(extra="forbid")
+class AccountIdentity(BaseModel):
+    model_config=ConfigDict(extra="forbid",strict=True)
+    account_id:int=Field(ge=1,le=9007199254740991)
+
+class Password(AccountIdentity):
     password:SecretStr
 
 class Entry(BaseModel):
@@ -72,7 +75,7 @@ class Entry(BaseModel):
     favorite:bool=False
     rating:int|None=Field(default=None,ge=1,le=10)
 
-class Library(BaseModel):
+class Library(AccountIdentity):
     model_config=ConfigDict(extra="forbid",strict=True)
     revision:int=Field(ge=0,le=9007199254740991)
     items:list[Entry]=Field(max_length=5000)
@@ -102,7 +105,7 @@ class AccountStore:
         with self.connection() as db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS accounts(
-                  id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL,
+                  id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL,
                   salt BLOB NOT NULL, password_hash BLOB NOT NULL,
                   profile TEXT NOT NULL DEFAULT '[]', revision INTEGER NOT NULL DEFAULT 0);
                 CREATE TABLE IF NOT EXISTS sessions(
@@ -144,7 +147,7 @@ class AccountStore:
     def view(self,token):
         with self.connection() as db:row=self.lookup(db,token)
         if row is None:raise HTTPException(401,"Sign in to a local account")
-        return {"enabled":True,"username":row["username"],"revision":row["revision"],"items":json.loads(row["profile"])}
+        return {"enabled":True,"account_id":row["id"],"username":row["username"],"revision":row["revision"],"items":json.loads(row["profile"])}
     def save(self,token,body):
         payload=json.dumps([x.model_dump() for x in body.items],ensure_ascii=False,separators=(",",":"))
         if len(payload.encode("utf-8"))>2_000_000:raise HTTPException(413,"Library too large")
@@ -152,19 +155,21 @@ class AccountStore:
             db.execute("BEGIN IMMEDIATE")
             row=self.lookup(db,token)
             if row is None:raise HTTPException(401,"Sign in to a local account")
+            if row["id"]!=body.account_id:raise HTTPException(409,"Account changed in another tab; export unsaved changes and reload.")
             if row["revision"]!=body.revision:raise HTTPException(409,"Library changed in another tab. Reload or export before retrying.")
             db.execute("UPDATE accounts SET profile=?,revision=revision+1 WHERE id=?",(payload,row["id"]))
             return {"revision":row["revision"]+1}
     def logout(self,token):
         with self.connection() as db:db.execute("DELETE FROM sessions WHERE token_hash=?",(digest(token),))
-    def delete(self,token,password):
+    def delete(self,token,password,account_id):
         with self.connection() as db:row=self.lookup(db,token)
         if row is None:raise HTTPException(401,"Sign in to a local account")
+        if row["id"]!=account_id:raise HTTPException(409,"Account changed in another tab")
         if not hmac.compare_digest(derive(password,row["salt"]),row["password_hash"]):raise HTTPException(401,"Invalid password")
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
             current=self.lookup(db,token)
-            if current is None:raise HTTPException(401,"Session changed")
+            if current is None or current["id"]!=account_id:raise HTTPException(401,"Session changed")
             db.execute("DELETE FROM accounts WHERE id=?",(current["id"],))
 
 @lru_cache(maxsize=4)
@@ -177,7 +182,9 @@ def token_of(request):
     if not re.fullmatch(r"[A-Za-z0-9_-]{43}",token):raise HTTPException(401,"Sign in to a local account")
     return token
 
-def signed_in(response,token):
+def signed_in(request,response,token):
+    old=request.cookies.get(COOKIE,"")
+    if re.fullmatch(r"[A-Za-z0-9_-]{43}",old) and old!=token:store().logout(old)
     response.set_cookie(COOKIE,token,max_age=TTL,httponly=True,samesite="strict",path="/api/account",secure=False)
     return store().view(token)
 
@@ -194,13 +201,13 @@ def session_status(request:Request):
 def register(body:Credentials,request:Request,response:Response):
     local_request(request,True);rate_limit()
     aid=store().register(username_of(body.username),password_of(body.password))
-    return signed_in(response,store().session(aid))
+    return signed_in(request,response,store().session(aid))
 
 @router.post("/login")
 def login(body:Credentials,request:Request,response:Response):
     local_request(request,True);rate_limit()
     aid=store().authenticate(username_of(body.username),password_of(body.password))
-    return signed_in(response,store().session(aid))
+    return signed_in(request,response,store().session(aid))
 
 @router.post("/library")
 def save_library(body:Library,request:Request):
@@ -208,14 +215,16 @@ def save_library(body:Library,request:Request):
     return store().save(token_of(request),body)
 
 @router.post("/logout")
-def logout(request:Request,response:Response):
-    local_request(request,True);store().logout(token_of(request))
+def logout(body:AccountIdentity,request:Request,response:Response):
+    local_request(request,True);token=token_of(request)
+    if store().view(token)["account_id"]!=body.account_id:raise HTTPException(409,"Account changed in another tab")
+    store().logout(token)
     response.delete_cookie(COOKIE,path="/api/account",httponly=True,samesite="strict")
     return {"signed_out":True}
 
 @router.post("/delete")
 def delete_account(body:Password,request:Request,response:Response):
     local_request(request,True);rate_limit()
-    store().delete(token_of(request),password_of(body.password))
+    store().delete(token_of(request),password_of(body.password),body.account_id)
     response.delete_cookie(COOKIE,path="/api/account",httponly=True,samesite="strict")
     return {"deleted":True}

@@ -9,12 +9,10 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from .accounts import router as account_router
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt, StrictStr
+from typing import Annotated
 from .service import Catalog
 from .engine import VIBES
-from .group import group_recommend
-from typing import Annotated
-from pydantic import StrictInt
 
 ROOT=Path(__file__).resolve().parents[1]
 app=FastAPI(title="ANIME SUGIO",version="2.0.0-dev")
@@ -63,6 +61,21 @@ class Recommendation(BaseModel):
     genre:str=Field(default="",max_length=80)
     format:str=Field(default="",max_length=30)
     max_episodes:int|None=Field(default=None,ge=1,le=2000)
+    exclude_genres:list[str]=Field(default_factory=list,max_length=8)
+    max_minutes:int|None=Field(default=None,ge=1,le=10080)
+
+class SmartRequest(BaseModel):
+    query:str=Field(min_length=5,max_length=300)
+    exclude:list[int]=Field(default_factory=list,max_length=5000)
+
+GroupChoice=Annotated[StrictInt,Field(gt=0,le=9007199254740991)]|Annotated[StrictStr,Field(min_length=1,max_length=120)]
+GroupChoices=Annotated[list[GroupChoice],Field(min_length=1,max_length=6)]
+
+class GroupRequest(BaseModel):
+    groups:list[GroupChoices]=Field(min_length=2,max_length=4)
+    exclude:list[int]=Field(default_factory=list,max_length=5000)
+    max_episodes:int|None=Field(default=None,ge=1,le=2000)
+    max_minutes:int|None=Field(default=None,ge=1,le=10080)
 
 @app.get("/api/health")
 def health():
@@ -112,22 +125,18 @@ def recommend(body:Recommendation):
     except ValueError as e:raise HTTPException(422,str(e))
     finally:RANKING_SLOTS.release()
 
-GroupID=Annotated[StrictInt,Field(gt=0,le=9007199254740991)]
-GroupSeeds=Annotated[list[GroupID],Field(min_length=1,max_length=5)]
+@app.post("/api/smart-search")
+def smart_search(body:SmartRequest):
+    if not RANKING_SLOTS.acquire(blocking=False):raise HTTPException(429,"Recommendation service busy")
+    try:return catalog().smart_search(body.query,body.exclude)
+    except ValueError as e:raise HTTPException(422,str(e))
+    finally:RANKING_SLOTS.release()
 
-class GroupRequest(BaseModel):
-    groups:list[GroupSeeds]=Field(min_length=2,max_length=4)
-    exclude:list[GroupID]=Field(default_factory=list,max_length=5000)
-    count:int=Field(default=12,ge=1,le=24)
-    max_episodes:int|None=Field(default=None,ge=1,le=2000)
-    max_minutes:int|None=Field(default=None,ge=15,le=10080)
-    variety:float=Field(default=.65,ge=0,le=1)
-
-@app.post("/api/group")
-def group(body:GroupRequest):
-    if not RANKING_SLOTS.acquire(blocking=False):raise HTTPException(429,"Recommendation service busy; retry shortly")
-    try:return {"items":group_recommend(catalog(),**body.model_dump()),"method":"65% weakest member fit + 35% mean fit, diversity reranking; not a liking probability"}
-    except KeyError:raise HTTPException(404,"Unknown favorite title")
+@app.post("/api/group-recommend")
+def group_recommend(body:GroupRequest):
+    if any(any(isinstance(t,str) and not t.strip() for t in g) for g in body.groups):raise HTTPException(422,"Use 1–6 catalog titles per viewer")
+    if not RANKING_SLOTS.acquire(blocking=False):raise HTTPException(429,"Recommendation service busy")
+    try:return catalog().group_recommend(**body.model_dump())
     except ValueError as e:raise HTTPException(422,str(e))
     finally:RANKING_SLOTS.release()
 
