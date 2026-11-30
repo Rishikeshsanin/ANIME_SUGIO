@@ -1,7 +1,7 @@
 name: Verify ANIME SUGIO
 on:
   push:
-    branches: [upgrade/ultimate]
+    branches: [main, upgrade/ultimate, upgrade/release-hardening]
   pull_request:
     branches: [main]
 permissions:
@@ -82,9 +82,9 @@ jobs:
       - name: Bounded production-image smoke
         run: |
           set -euo pipefail
-          docker run -d --name sugio-ci --cpus=2 --memory=768m -p 127.0.0.1:8000:8000 anime-sugio-ci
+          docker run -d --name sugio-ci --cpus=0.1 --memory=512m --memory-swap=512m -p 127.0.0.1:8000:8000 anime-sugio-ci
           trap 'docker logs sugio-ci; docker rm -f sugio-ci >/dev/null' EXIT
-          for i in $(seq 1 60); do
+          for i in $(seq 1 120); do
             if curl --fail --silent http://127.0.0.1:8000/api/health > /tmp/health.json; then break; fi
             sleep 1
           done
@@ -92,3 +92,4 @@ jobs:
           test "$(docker exec sugio-ci id -u)" = 10001
           curl --fail --silent http://127.0.0.1:8000/api/anime/1 | python -c 'import json,sys; a=json.load(sys.stdin); assert a["title"] and a["rating"] is None'
           curl --fail --silent -H 'Content-Type: application/json' -d '{"seeds":[1],"count":6}' http://127.0.0.1:8000/api/recommend | python -c 'import json,sys; a=json.load(sys.stdin)["items"]; assert a and all(x["id"]!=1 for x in a)'
+          python tests/public_preview_smoke.py http://127.0.0.1:8000

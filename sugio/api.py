@@ -16,7 +16,8 @@ from .service import Catalog
 from .engine import VIBES
 
 ROOT=Path(__file__).resolve().parents[1]
-app=FastAPI(title="ANIME SUGIO",version="2.0.0-dev")
+PRODUCTION=os.environ.get("SUGIO_ENV")=="production"
+app=FastAPI(title="ANIME SUGIO",version="2.0.0-dev",docs_url=None if PRODUCTION else "/docs",redoc_url=None if PRODUCTION else "/redoc",openapi_url=None if PRODUCTION else "/openapi.json")
 app.include_router(account_router)
 
 @app.exception_handler(RequestValidationError)
@@ -113,7 +114,7 @@ def detail(anime_id:int):
     if c.adult[i]:raise HTTPException(404,"Anime not found")
     return c.item(i)
 
-RANKING_SLOTS=BoundedSemaphore(2)
+RANKING_SLOTS=BoundedSemaphore(1 if PRODUCTION else 2)
 
 @app.post("/api/recommend")
 def recommend(body:Recommendation):

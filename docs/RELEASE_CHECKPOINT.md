@@ -20,3 +20,7 @@ Only Rishikeshsanin/ANIME_SUGIO was changed. Source Sugoi-recs main remained 635
 3. Exact airing schedules and regional legal streaming links need a verified licensed source. Seasonal metadata is not live scheduling.
 4. Independent relevance/user study, sustained concurrency/load, dependency vulnerability scan, broader accessibility/mobile/device review and monitoring. Runner benchmarks are not laptop or public-scale claims.
 5. Production deployment only after isolated infrastructure and release review. The Docker image is a local release candidate, not a hosted product.
+
+## Public preview hardening
+
+Latest green baseline 776ccb6 (46484877790) verified 11 unit/API tests + 1 current-catalog test, four native Chromium flows and Docker. Release-hardening branch adds explicit Render blueprint, free-size container tests, bounded concurrent requests/recovery, one ranking slot in production, private-account and documentation exposure checks, and refined original archive UI. Fresh CI and explicit workspace authorization are required before actual public preview deployment. Not a full production release.

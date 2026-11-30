@@ -1,0 +1,19 @@
+# Isolated hobby preview. Do not attach existing databases or enable paid resources.
+services:
+  - type: web
+    name: anime-sugio
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeployTrigger: off
+    envVars:
+      - key: SUGIO_ENV
+        value: production
+      - key: SUGIO_LOCAL_ACCOUNTS
+        value: "0"
+      - key: SUGIO_CATALOG
+        value: /app/data/catalog-current.csv

@@ -10,3 +10,38 @@ dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);bo
 textarea{font:inherit;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;resize:vertical;width:100%;margin-top:6px}.group-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px;margin:12px 0}.panel form{display:grid;gap:12px;max-width:850px}.panel form button{justify-self:start}.panel form input{width:100%;min-width:0}
 
 .group-person{border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0;width:min(100%,420px);background:var(--panel)}.group-person h3{margin:0 0 8px;font-size:1rem}.group-found{display:grid;gap:6px;margin-top:8px}.group-found button{text-align:left;overflow-wrap:anywhere}.group-fit{display:grid;grid-template-columns:60px minmax(0,1fr) 35px;gap:5px;align-items:center;font-size:.75rem;color:var(--muted)}.group-fit progress{width:100%;accent-color:var(--accent)}
+
+/* Original editorial archive design. No third-party fonts, media or inline style. */
+:root{--bg:#0a0a12;--panel:#141321;--line:#302a44;--text:#f5f2ff;--muted:#b2acc3;--accent:#c9b6ff;--pink:#ff9bc6}
+body{background:radial-gradient(ellipse at 78% 0,#312145 0,transparent 30%),var(--bg)}
+header{backdrop-filter:blur(16px);background:#0a0a12e8;padding-block:12px}
+nav button{border-color:transparent;background:transparent;white-space:nowrap}
+nav button[aria-current=true]{background:#302547;border-color:#725aa2;color:#f1e8ff}
+.hero{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(120deg,#261b42 0,#18182b 55%,#312541 100%);padding:clamp(24px,4.2vw,52px);margin-bottom:32px}
+.hero>p,.hero h1,.hero form,.hero-pills{position:relative;z-index:1}
+.hero h1{font-size:clamp(2.5rem,6vw,4.8rem);max-width:750px}
+.hero-emblem{position:absolute;right:clamp(12px,5vw,80px);top:8%;bottom:8%;width:clamp(100px,28vw,330px);display:grid;align-content:center;justify-items:center;font-weight:900;font-size:clamp(48px,12vw,145px);line-height:.77;color:#ab89df;opacity:.20;transform:rotate(-8deg);pointer-events:none}
+.hero-orbit{position:absolute;inset:7% -12%;border:1px solid #bda7ef;border-radius:50%;transform:rotate(30deg)}
+.hero-pills{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0;color:#d9c9fb;font-size:.75rem}
+.hero-pills span{padding:5px 9px;border:1px solid #776297;border-radius:20px}
+.section-heading{display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.section-heading h2{font-size:clamp(1.5rem,3vw,2.3rem);letter-spacing:-.035em;margin:4px 0}
+.section-heading .eyebrow{margin:0}
+.archive-note{color:var(--muted);font-size:.72rem}
+.card{border-radius:18px;box-shadow:0 7px 20px #0002;transition:transform .16s,border-color .16s}
+.card:hover{border-color:#7963a1;transform:translateY(-2px)}
+.art{position:relative;isolation:isolate;overflow:hidden;min-height:0;aspect-ratio:4/3;letter-spacing:-.11em;font-size:clamp(2.1rem,5vw,4rem);text-shadow:0 3px 24px #0007;background:radial-gradient(circle at 26% 22%,var(--card-accent,#694b84),transparent 70%),linear-gradient(150deg,#382854,#14232e)}
+.art::before,.art::after{content:"";position:absolute;z-index:-1;pointer-events:none}
+.art::before{width:80%;aspect-ratio:1;border:1px solid #fff4;border-radius:50%;transform:translate(30%,-20%)}
+.art::after{width:60%;height:110%;background:repeating-linear-gradient(45deg,transparent 0 13px,#fff1 13px 14px);transform:rotate(15deg);right:-10%;top:-5%}
+.art[data-variant="1"]::before{border-radius:8%;transform:rotate(35deg) translate(-8%,-15%)}
+.art[data-variant="2"]::before{width:115%;transform:translate(-25%,20%);border-width:2px}
+.art[data-variant="3"]::after{transform:rotate(-30deg);right:35%}
+.art-caption{position:absolute;bottom:10px;left:12px;font-size:.56rem;letter-spacing:.16em;font-weight:700;color:#f5ebff;text-shadow:none}
+.card .body{gap:9px}
+.card .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+.card .actions button{white-space:normal;overflow-wrap:anywhere;min-height:37px}
+.card .actions button:first-child{background:#29213e;color:#e5d7ff}
+.airing-status{font-size:.72rem;text-transform:capitalize;color:#e9c5ff;font-weight:600;align-self:start;border:1px solid #69547e;border-radius:20px;padding:3px 8px}
+@media(max-width:600px){header{position:relative}.hero-emblem{opacity:.12;right:0}.hero-pills{gap:5px}.hero-pills span{font-size:.67rem}.section-heading{align-items:start}.card .actions{grid-template-columns:1fr}.art-caption{font-size:.48rem}.archive-note{font-size:.68rem}}
+@media(prefers-reduced-motion:reduce){.card{transition:none}.card:hover{transform:none}}
