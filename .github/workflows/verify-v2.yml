@@ -1,9 +1,9 @@
 name: Verify ANIME SUGIO
 on:
   push:
-    branches: [upgrade/ultimate]
+    branches: [upgrade/ultimate, upgrade/watch-together]
   pull_request:
-    branches: [main]
+    branches: [main, upgrade/ultimate]
 permissions:
   contents: read
 jobs:

@@ -91,7 +91,8 @@ class Catalog:
 
     def group_recommend(self,groups,count=24,exclude=(),max_episodes=None,max_minutes=None):
         if not 2<=len(groups)<=4 or any(not 1<=len(g)<=6 for g in groups):raise ValueError("Use 2–4 viewers with 1–6 titles each")
-        resolved=[[self.resolve_title(title) for title in group] for group in groups]
+        resolved=[[self.resolve_title(title) if isinstance(title,str) else title for title in group] for group in groups]
+        if any(aid not in self.by_id or self.adult[self.by_id[aid]] for group in resolved for aid in group):raise ValueError("Unknown or restricted favorite title")
         all_ids=list(dict.fromkeys(i for group in resolved for i in group))
         indices=[self.index(i) for i in all_ids]
         matrix=self.engine.matrix
@@ -100,8 +101,8 @@ class Catalog:
         affinities=np.stack([similarity[[pos[aid] for aid in dict.fromkeys(group)]].mean(axis=0) for group in resolved])
         mean=affinities.mean(axis=0); minimum=affinities.min(axis=0)
         strongest=similarity.max(axis=0)
-        score=.60*mean+.30*minimum+.10*self.engine.quality_norm
-        score[minimum<.12]=-1
+        score=.35*mean+.65*minimum
+        score[(minimum<.12)|(mean<.25)]=-1
         items=self._select(indices,similarity,mean,strongest,score,set(all_ids)|set(exclude),count,.65,"","",max_episodes,(),max_minutes)
         for item in items:
             fit=affinities[:,self.index(item["id"])]

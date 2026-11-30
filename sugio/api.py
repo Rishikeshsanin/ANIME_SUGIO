@@ -9,7 +9,8 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from .accounts import router as account_router
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt, StrictStr
+from typing import Annotated
 from .service import Catalog
 from .engine import VIBES
 
@@ -67,8 +68,11 @@ class SmartRequest(BaseModel):
     query:str=Field(min_length=5,max_length=300)
     exclude:list[int]=Field(default_factory=list,max_length=5000)
 
+GroupChoice=Annotated[StrictInt,Field(gt=0,le=9007199254740991)]|Annotated[StrictStr,Field(min_length=1,max_length=120)]
+GroupChoices=Annotated[list[GroupChoice],Field(min_length=1,max_length=6)]
+
 class GroupRequest(BaseModel):
-    groups:list[list[str]]=Field(min_length=2,max_length=4)
+    groups:list[GroupChoices]=Field(min_length=2,max_length=4)
     exclude:list[int]=Field(default_factory=list,max_length=5000)
     max_episodes:int|None=Field(default=None,ge=1,le=2000)
     max_minutes:int|None=Field(default=None,ge=1,le=10080)
@@ -130,7 +134,7 @@ def smart_search(body:SmartRequest):
 
 @app.post("/api/group-recommend")
 def group_recommend(body:GroupRequest):
-    if any(not 1<=len(g)<=6 or any(not 1<=len(t.strip())<=120 for t in g) for g in body.groups):raise HTTPException(422,"Use 1–6 exact titles per viewer")
+    if any(any(isinstance(t,str) and not t.strip() for t in g) for g in body.groups):raise HTTPException(422,"Use 1–6 catalog titles per viewer")
     if not RANKING_SLOTS.acquire(blocking=False):raise HTTPException(429,"Recommendation service busy")
     try:return catalog().group_recommend(**body.model_dump())
     except ValueError as e:raise HTTPException(422,str(e))

@@ -8,3 +8,5 @@ dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);bo
 [hidden]{display:none!important}.detail-body form{display:grid;gap:12px}.detail-body input{width:100%;min-width:0}
 
 textarea{font:inherit;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;resize:vertical;width:100%;margin-top:6px}.group-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px;margin:12px 0}.panel form{display:grid;gap:12px;max-width:850px}.panel form button{justify-self:start}.panel form input{width:100%;min-width:0}
+
+.group-person{min-width:0;padding:12px;border:1px solid var(--line);border-radius:12px;display:grid;gap:8px}.group-person input,.group-person textarea{width:100%;min-width:0}.group-found{display:grid;gap:5px}.group-found button{text-align:left;overflow-wrap:anywhere}
