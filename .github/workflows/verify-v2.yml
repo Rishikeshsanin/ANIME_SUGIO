@@ -1,9 +1,9 @@
 name: Verify ANIME SUGIO
 on:
   push:
-    branches: [upgrade/ultimate]
+    branches: [upgrade/ultimate, upgrade/watch-together]
   pull_request:
-    branches: [main]
+    branches: [main, upgrade/ultimate]
 permissions:
   contents: read
 jobs:
@@ -22,7 +22,7 @@ jobs:
       - run: python tools/convert_catalog.py
       - run: python -m compileall -q sugio tools
       - run: node --check web/app.js
-      - run: python -m pytest -q tests/test_v2.py tests/test_accounts.py
+      - run: python -m pytest -q tests/test_v2.py tests/test_accounts.py tests/test_group.py
       - name: Verify separately licensed current snapshot
         run: |
           python tools/import_open_catalog.py
@@ -53,6 +53,7 @@ jobs:
           done
           curl --fail http://127.0.0.1:8001/api/health
           python tests/browser_current.py
+          python tests/browser_group.py
       - name: Optional local account browser acceptance
         run: |
           DB_DIR=$(mktemp -d)

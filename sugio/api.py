@@ -12,6 +12,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from .service import Catalog
 from .engine import VIBES
+from .group import group_recommend
+from typing import Annotated
+from pydantic import StrictInt
 
 ROOT=Path(__file__).resolve().parents[1]
 app=FastAPI(title="ANIME SUGIO",version="2.0.0-dev")
@@ -105,6 +108,25 @@ RANKING_SLOTS=BoundedSemaphore(2)
 def recommend(body:Recommendation):
     if not RANKING_SLOTS.acquire(blocking=False):raise HTTPException(429,"Recommendation service busy; retry shortly")
     try:return {"items":catalog().recommend(**body.model_dump())}
+    except KeyError:raise HTTPException(404,"Unknown favorite title")
+    except ValueError as e:raise HTTPException(422,str(e))
+    finally:RANKING_SLOTS.release()
+
+GroupID=Annotated[StrictInt,Field(gt=0,le=9007199254740991)]
+GroupSeeds=Annotated[list[GroupID],Field(min_length=1,max_length=5)]
+
+class GroupRequest(BaseModel):
+    groups:list[GroupSeeds]=Field(min_length=2,max_length=4)
+    exclude:list[GroupID]=Field(default_factory=list,max_length=5000)
+    count:int=Field(default=12,ge=1,le=24)
+    max_episodes:int|None=Field(default=None,ge=1,le=2000)
+    max_minutes:int|None=Field(default=None,ge=15,le=10080)
+    variety:float=Field(default=.65,ge=0,le=1)
+
+@app.post("/api/group")
+def group(body:GroupRequest):
+    if not RANKING_SLOTS.acquire(blocking=False):raise HTTPException(429,"Recommendation service busy; retry shortly")
+    try:return {"items":group_recommend(catalog(),**body.model_dump()),"method":"65% weakest member fit + 35% mean fit, diversity reranking; not a liking probability"}
     except KeyError:raise HTTPException(404,"Unknown favorite title")
     except ValueError as e:raise HTTPException(422,str(e))
     finally:RANKING_SLOTS.release()

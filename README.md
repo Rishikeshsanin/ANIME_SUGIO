@@ -53,3 +53,7 @@ The non-root image excludes legacy pickle, old artwork and test/browser dependen
 ## Optional local-only accounts
 
 Set `SUGIO_LOCAL_ACCOUNTS=1` before starting the local loopback server. Accounts are disabled by default and forcibly disabled in production mode. A private SQLite file under `data/private/` is ignored by Git; no cloud services, email or password recovery. Passwords use memory-hard scrypt, sessions use opaque hashed tokens and HttpOnly SameSite cookies, same-origin writes are required, and account library revisions prevent lost updates. Explicit Save persists the active account library; guest profile remains in localStorage and never uploads automatically. Account deletion revokes sessions. Export before deleting or discarding changes. This feature is not a managed production identity system; do not expose loopback accounts to a public network. Fresh API and browser tests required.
+
+## Watch Together (feature branch)
+
+Two to four people select one to five favorites independently. CPU-only group recommendations prioritize the weakest participant (65%) and mean content similarity (35%), with diversity reranking and no seed titles in results. Per-person fits are content similarity, not predicted enjoyment. Optional episode and total time bounds exclude unknown durations rather than inventing estimates. No sharing, uploads, persistence or remote multiplayer; group choices clear on account switch/reload. Tested with synthetic fairness fixtures, API rejection cases and current-catalog native Chromium. CI required before integration.
