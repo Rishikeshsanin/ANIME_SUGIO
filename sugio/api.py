@@ -13,7 +13,7 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from .accounts import router as account_router
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from typing import Annotated
+from typing import Annotated, Literal
 from pydantic import BaseModel, Field, StrictInt
 from .group import group_recommend
 from .service import Catalog
@@ -96,8 +96,12 @@ def health():
     return {"status":"ready","titles":len(c.df),"snapshot":c.manifest.get("release") if c.manifest else "legacy; freshness and license unverified","source":c.manifest.get("source") if c.manifest else "legacy user-supplied snapshot","license":c.manifest.get("license") if c.manifest else None,"has_seasons":"year" in c.df.columns}
 
 @app.get("/api/catalog")
-def search(q:str=Query("",max_length=120),genre:str=Query("",max_length=80),format:str=Query("",max_length=30),limit:int=Query(24,ge=1,le=60),offset:int=Query(0,ge=0,le=100000),year:int|None=Query(None,ge=1907,le=2100),season:str=Query("",max_length=10),status:str=Query("",max_length=10)):
-    return catalog().search(q,genre,format,limit,offset,year,season,status)
+def search(q:str=Query("",max_length=120),genre:str=Query("",max_length=80),format:str=Query("",max_length=30),limit:int=Query(24,ge=1,le=60),offset:int=Query(0,ge=0,le=100000),year:int|None=Query(None,ge=1907,le=2100),season:str=Query("",max_length=10),status:str=Query("",max_length=10),sort:Literal["relevance","title","newest","rating","shortest"]="relevance",min_rating:float|None=Query(None,ge=0,le=10),max_minutes:int|None=Query(None,ge=1,le=10080),studio:str=Query("",max_length=100)):
+    return catalog().search(q,genre,format,limit,offset,year,season,status,sort,min_rating,max_minutes,studio)
+
+@app.get("/api/releases")
+def release_center(year:int=Query(...,ge=1907,le=2100),season:Literal["WINTER","SPRING","SUMMER","FALL"]="WINTER",status:Literal["","UPCOMING","ONGOING","FINISHED"]="",limit:int=Query(24,ge=1,le=60),offset:int=Query(0,ge=0,le=100000)):
+    return catalog().release_center(year,season,status,limit,offset)
 
 @app.get("/api/catalog-license")
 def catalog_license():
@@ -116,7 +120,7 @@ def catalog_download():
     return FileResponse(c.path,media_type="text/csv",filename="sugio-open-catalog.csv")
 
 def catalog_options(c):
-    return {"genres":[g for g in c.engine.genres if g not in {"Hentai","Erotica","Rx"}],"formats":c.engine.types,"vibes":[{"name":k,"genres":v["genres"],"description":v["copy"]} for k,v in VIBES.items()]}
+    return {"release_years":c.release_years,"release_periods":[{"year":y,"season":s} for y,s in c.available_periods],"has_ratings":bool((c.ratings>0).any()),"has_durations":bool((c.total_minutes>0).any()),"genres":[g for g in c.engine.genres if g not in {"Hentai","Erotica","Rx"}],"formats":c.engine.types,"vibes":[{"name":k,"genres":v["genres"],"description":v["copy"]} for k,v in VIBES.items()]}
 
 @app.get("/api/options")
 def options():

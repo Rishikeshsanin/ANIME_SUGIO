@@ -99,3 +99,28 @@ def test_related_snapshot_order_and_restricted(tmp_path,monkeypatch):
     assert client.get("/api/anime/1/related?limit=1").json()["items"][0]["id"]==2
     assert client.get("/api/anime/4/related").status_code==404
     assert client.get("/api/anime/999/related").status_code==404
+
+def test_release_center_and_catalog_controls(tmp_path,monkeypatch):
+    rows=[
+        (1,"Zebra","Action","TV",12,8.4,100,"action adventure",2026,"FALL","ONGOING",1200,'["Studio A"]'),
+        (2,"Alpha","Action","Movie",1,7.5,100,"action adventure",2026,"FALL","UPCOMING",3600,'["Studio B"]'),
+        (3,"Beta","Action","TV",12,0,100,"action adventure",2026,"FALL","FINISHED",None,'["Studio A"]'),
+        (4,"Restricted","Hentai","TV",12,9,100,"action adventure",2026,"FALL","ONGOING",1200,'["Studio A"]'),
+        (5,"Earlier","Action","TV",12,8,100,"action adventure",2025,"SPRING","FINISHED",1200,'[]'),
+    ]
+    path=tmp_path/"release.csv"
+    pd.DataFrame(rows,columns=["anime_id","name","genre","type","episodes","rating","members","tags","year","season","status","duration_seconds","studios"]).to_csv(path,index=False)
+    cat=Catalog(path)
+    monkeypatch.setattr(api,"catalog",lambda:cat)
+    client=TestClient(api.app)
+    data=client.get("/api/releases?year=2026&season=FALL").json()
+    assert [x["id"] for x in data["items"]]==[2,3,1]
+    assert data["counts"]=={"UPCOMING":1,"ONGOING":1,"FINISHED":1,"UNKNOWN":0}
+    assert client.get("/api/releases?year=2026&season=FALL&status=UPCOMING").json()["total"]==1
+    assert client.get("/api/releases?year=2026&season=INVALID").status_code==422
+    assert [x["id"] for x in client.get("/api/catalog?min_rating=8&year=2026").json()["items"]]==[1]
+    assert [x["id"] for x in client.get("/api/catalog?max_minutes=90").json()["items"]]==[2]
+    assert {x["id"] for x in client.get("/api/catalog?studio=Studio%20A").json()["items"]}=={1,3}
+    assert client.get("/api/catalog?sort=shortest").json()["items"][0]["id"]==2
+    assert client.get("/api/catalog?sort=invalid").status_code==422
+    assert client.get("/api/options").json()["release_years"]==[2026,2025]

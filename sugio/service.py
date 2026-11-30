@@ -36,6 +36,11 @@ class Catalog:
         self.total_minutes=np.array([(safe_int(self.optional(i,"duration_seconds"))*self.episodes[i]/60) if safe_int(self.optional(i,"duration_seconds"))>0 and np.isfinite(self.episodes[i]) and self.episodes[i]>0 else np.nan for i in range(len(self.df))])
         self.aliases={"attack on titan":"shingeki no kyojin","demon slayer":"kimetsu no yaiba","my hero academia":"boku no hero academia"}
         self.adult=np.array([bool(set(clean_genres(g)) & {"Hentai","Erotica","Rx"}) for g in self.df.genre])
+        self.years=np.array([safe_int(self.optional(i,"year")) for i in range(len(self.df))])
+        self.seasons=[self.optional(i,"season") for i in range(len(self.df))]
+        self.statuses=[self.optional(i,"status") for i in range(len(self.df))]
+        self.release_years=sorted({int(self.years[i]) for i in range(len(self.df)) if not self.adult[i] and 1907<=self.years[i]<=2100},reverse=True)
+        self.available_periods=sorted({(int(self.years[i]),self.seasons[i]) for i in range(len(self.df)) if not self.adult[i] and 1907<=self.years[i]<=2100 and self.seasons[i] in {"WINTER","SPRING","SUMMER","FALL"}},key=lambda x:(x[0],{"WINTER":0,"SPRING":1,"SUMMER":2,"FALL":3}[x[1]]),reverse=True)
     def list_field(self,i,name):
         if name not in self.df.columns:return []
         try:
@@ -60,21 +65,36 @@ class Catalog:
         seasons={"WINTER":0,"SPRING":1,"SUMMER":2,"FALL":3}
         items.sort(key=lambda row:(row["year"] is None,row["year"] or 0,seasons.get(row["season"],4),normalize_title(row["title"]),row["id"]))
         return {"anchor":self.item(i),"items":items[:limit],"total":len(items),"ordering":"Known first-release year/season; relationship types and canon order are not available."}
-    def search(self,q="",genre="",format="",limit=24,offset=0,year=None,season="",status=""):
+    def search(self,q="",genre="",format="",limit=24,offset=0,year=None,season="",status="",sort="relevance",min_rating=None,max_minutes=None,studio=""):
         q=normalize_title(q)
         q=self.aliases.get(q,q)
         ranked=[]
         tokens=q.split()
         for i,title in enumerate(self.titles):
             if self.adult[i] or (tokens and not all(t in self.search_titles[i] for t in tokens)): continue
-            if year is not None and safe_int(self.optional(i,"year"))!=year:continue
-            if season and self.optional(i,"season")!=season:continue
-            if status and self.optional(i,"status")!=status:continue
+            if year is not None and self.years[i]!=year:continue
+            if season and self.seasons[i]!=season:continue
+            if status and self.statuses[i]!=status:continue
+            if min_rating is not None and (self.ratings[i]<=0 or self.ratings[i]<min_rating):continue
+            if max_minutes is not None and (not np.isfinite(self.total_minutes[i]) or self.total_minutes[i]>max_minutes):continue
+            if studio and not any(normalize_title(studio) in normalize_title(x) for x in self.list_field(i,"studios") if isinstance(x,str)):continue
             if genre and genre not in self.genre_sets[i]: continue
             if format and self.formats[i]!=format: continue
-            ranked.append((i,(3 if title==q else 2 if title.startswith(q) else 1 if q in title else 0,self.ratings[i],self.members[i],safe_int(self.optional(i,"year")))))
-        ranked.sort(key=lambda x:x[1],reverse=True)
+            relevance=(3 if title==q else 2 if title.startswith(q) else 1 if q and q in title else 0)
+            if sort=="title": key=(title,int(self.df.anime_id.iat[i]))
+            elif sort=="newest": key=(-self.years[i],-{"WINTER":1,"SPRING":2,"SUMMER":3,"FALL":4}.get(self.seasons[i],0),title,int(self.df.anime_id.iat[i]))
+            elif sort=="rating": key=(-self.ratings[i],title,int(self.df.anime_id.iat[i]))
+            elif sort=="shortest": key=(float(self.total_minutes[i]) if np.isfinite(self.total_minutes[i]) else float("inf"),title,int(self.df.anime_id.iat[i]))
+            else: key=(-relevance,-self.ratings[i],-self.members[i],-self.years[i],int(self.df.anime_id.iat[i]))
+            ranked.append((i,key))
+        ranked.sort(key=lambda x:x[1])
         return {"items":[self.item(i) for i,_ in ranked[offset:offset+limit]],"total":len(ranked)}
+    def release_center(self,year,season,status="",limit=24,offset=0):
+        from collections import Counter
+        eligible=[i for i in range(len(self.df)) if not self.adult[i] and self.years[i]==year and self.seasons[i]==season]
+        counts=Counter(self.statuses[i] if self.statuses[i] in {"ONGOING","UPCOMING","FINISHED"} else "UNKNOWN" for i in eligible)
+        page=self.search(year=year,season=season,status=status,limit=limit,offset=offset,sort="title")
+        return {**page,"year":year,"season":season,"counts":{key:counts[key] for key in ("UPCOMING","ONGOING","FINISHED","UNKNOWN")},"snapshot":self.manifest.get("release") if self.manifest else None,"disclaimer":"First-release seasons and status from the pinned snapshot, not exact episode air dates or live status."}
     def resolve_title(self,title):
         normalized=normalize_title(title)
         normalized=self.aliases.get(normalized,normalized)

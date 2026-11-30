@@ -1,7 +1,7 @@
 name: Verify ANIME SUGIO
 on:
   push:
-    branches: [main, upgrade/ultimate, upgrade/release-hardening]
+    branches: [main, upgrade/ultimate, upgrade/release-hardening, upgrade/final-discovery]
   pull_request:
     branches: [main]
 permissions:

@@ -73,3 +73,7 @@ Related Anime release timeline uses only attributed, untyped catalog relationshi
 ## Hosted startup repair
 
 Render logs showed the first `/api/health` request completed about 25 seconds after the shell loaded. Production now initializes the catalog during ASGI startup before accepting traffic, with exact readiness logged. The browser uses a single `/api/bootstrap` response for health, filters and first results; explicit loading, timeout, retry and local-library access replace the empty discovery screen. Correct PORT-aware Docker health check; no-cache shell assets and versioned service worker. Added injected-503 retry regression and one-shot public HTTPS Chromium test. No keepalive or quota bypass.
+
+## Release center and catalog discovery refinements
+
+Browse actual snapshot release periods and status counts, alphabetic/newest/shortest ordering, studio search and known-duration limits. Rating filters appear only for catalogs with observed ratings; unknown durations are excluded when a time limit is requested. Release status is snapshot-derived, not an exact live airing calendar. Existing API defaults and legacy behavior retained; fresh CI required.
