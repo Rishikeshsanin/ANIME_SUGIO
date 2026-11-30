@@ -1,0 +1,56 @@
+from pathlib import Path
+import pandas as pd
+import pytest
+from fastapi.testclient import TestClient
+from sugio.service import Catalog
+from sugio import api
+
+@pytest.fixture
+def c(tmp_path):
+    rows=[
+        (1,"Hero Alpha","Action, Comedy","TV",12,8.5,10000,"hero action comedy battle"),
+        (2,"Hero Beta","Action, Comedy","TV",12,8.2,1000,"hero action comedy battle"),
+        (3,"Dark Hero","Action, Mystery","TV",24,8.0,1200,"hero action mystery battle"),
+        (4,"Romance","Romance, Drama","Movie",1,7.5,500,"romance drama love"),
+        (5,"Restricted","Hentai, Action","TV",1,7.1,300,"hero action battle"),
+        (6,"Hero Gamma","Action, Comedy","TV",12,7.9,500,"hero action comedy battle"),
+    ]
+    path=tmp_path/"catalog.csv"
+    pd.DataFrame(rows,columns=["anime_id","name","genre","type","episodes","rating","members","tags"]).to_csv(path,index=False)
+    return Catalog(path)
+
+def test_search_identity_and_restricted(c):
+    assert c.search("hero")["total"]==4
+    assert c.search("Restricted")["total"]==0
+    with pytest.raises(KeyError):c.index(999)
+
+def test_multi_seed_exclusions_and_determinism(c):
+    r=c.recommend([1,2],exclude=[3],negative=[4])
+    assert [i["id"] for i in r]==[6]
+    assert r==c.recommend([1,2],exclude=[3],negative=[4])
+    assert all(0<=i["relevance"]<=1 for i in r)
+    assert c.recommend([1],max_episodes=1)==[]
+
+def test_api(c,monkeypatch):
+    monkeypatch.setattr(api,"catalog",lambda:c)
+    client=TestClient(api.app)
+    assert client.get("/api/health").status_code==200
+    assert client.get("/api/anime/999").status_code==404
+    assert client.get("/api/anime/5").status_code==404
+    assert client.post("/api/recommend",json={"seeds":[]}).status_code==422
+    assert client.post("/api/recommend",json={"seeds":[1,2]}).status_code==200
+    assert client.get("/api/compare?a=1&b=2").status_code==200
+    assert client.get("/").status_code==200
+    assert "frame-ancestors 'none'" in client.get("/").headers["content-security-policy"]
+
+def test_real_catalog():
+    path=Path("data/catalog.csv")
+    assert path.is_file(),"Run the explicit catalog conversion first"
+    c=Catalog(path)
+    assert len(c.df)==12017
+    for title in ["One Punch Man","Death Note","Naruto"]:
+        index=c.engine.index_for_name(title); seed=c.item(index)["id"]
+        r=c.recommend([seed])
+        assert r and all(x["id"]!=seed for x in r)
+        assert len({x["id"] for x in r})==len(r)
+        assert r==c.recommend([seed])
