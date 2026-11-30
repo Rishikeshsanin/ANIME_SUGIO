@@ -4,17 +4,19 @@ Independent upgrade of [Sugoi-recs](https://github.com/Rishikeshsanin/Sugoi-recs
 
 ## Run the new product locally
 
-Python 3.12 recommended. In a fresh disposable environment without credentials:
+**Windows:** install Python 3.12 and double-click `RUN_SUGIO_V2.bat`. It creates an isolated environment, installs exact runtime package versions, imports the pinned open catalog once, enables optional loopback-only accounts and runs on http://127.0.0.1:8000. The original `RUN_SUGOI.bat` is intentionally preserved for legacy Streamlit only.
+
+**Linux/macOS:** run `sh run_v2.sh` with Python 3.12 available, or:
 
 ```sh
-python -m venv .venv
+python -m venv .venv-v2
 # Activate the environment for your OS.
-python -m pip install -r requirements-v2.lock.txt
-python tools/convert_catalog.py
+python -m pip install -r requirements-runtime.lock.txt
+python tools/import_open_catalog.py
 python -m uvicorn sugio.api:app --host 127.0.0.1 --port 8000
 ```
 
-Open http://127.0.0.1:8000. The migration is explicit and accepts only the exact original owner's Git blob digest. Normal v2 runtime reads CSV and refuses pickle. Legacy Streamlit entry remains available with original requirements; do not expose either to public traffic before production review.
+The default runtime accepts only CSV; it uses the newer attributed catalog if present. The legacy regression catalog can be explicitly converted with `python tools/convert_catalog.py` in a disposable environment, then selected via `SUGIO_CATALOG=data/catalog.csv`. Legacy Streamlit and source snapshot are preserved, but not used by the new production-candidate container. Do not expose local accounts publicly.
 
 ## Implemented in this iteration
 

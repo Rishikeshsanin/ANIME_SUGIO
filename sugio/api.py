@@ -1,7 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 import os
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Lock
 from fastapi.responses import JSONResponse
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.exceptions import RequestValidationError
@@ -39,8 +39,9 @@ async def security_headers(request,call_next):
     if request.url.path.startswith("/api/"):
         response.headers["Cache-Control"]="no-store"
     return response
+CATALOG_INIT=Lock()
 @lru_cache(maxsize=1)
-def catalog():
+def _catalog_cached():
     default=ROOT/"data/catalog-current.csv"
     if not default.is_file():default=ROOT/"data/catalog.csv"
     path=Path(os.environ.get("SUGIO_CATALOG",str(default)))
@@ -49,6 +50,11 @@ def catalog():
     if os.environ.get("SUGIO_ENV")=="production" and (not c.manifest or c.manifest.get("license")!="ODbL-1.0 + DbCL-1.0"):
         raise HTTPException(503,"Production mode requires the separate attributed open catalog")
     return c
+
+def catalog():
+    # Single cold model initialization even with concurrent first requests.
+    with CATALOG_INIT:
+        return _catalog_cached()
 
 class TasteRequest(BaseModel):
     ids:list[int]=Field(default_factory=list,max_length=5000)

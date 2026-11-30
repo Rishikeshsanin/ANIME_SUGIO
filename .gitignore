@@ -13,3 +13,6 @@ data/catalog-current.manifest.json
 data/private/
 *.sqlite3
 *.sqlite3-*
+
+.venv-v2/
+qa-screenshots/
