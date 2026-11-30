@@ -4,6 +4,9 @@ import os
 from threading import BoundedSemaphore
 from fastapi.responses import JSONResponse
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
+from .accounts import router as account_router
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -12,13 +15,21 @@ from .engine import VIBES
 
 ROOT=Path(__file__).resolve().parents[1]
 app=FastAPI(title="ANIME SUGIO",version="2.0.0-dev")
+app.include_router(account_router)
+
+@app.exception_handler(RequestValidationError)
+async def redact_account_validation(request,exc):
+    if request.url.path.startswith("/api/account/"):
+        return JSONResponse({"detail":"Invalid account request"},status_code=422)
+    return await request_validation_exception_handler(request,exc)
 
 @app.middleware("http")
 async def security_headers(request,call_next):
     if request.method=="POST" and request.url.path.startswith("/api/"):
         length=request.headers.get("content-length")
         if length is None or not length.isdecimal():return JSONResponse({"detail":"Content-Length required"},status_code=411)
-        if int(length)>131072:return JSONResponse({"detail":"Request body exceeds 128 KiB"},status_code=413)
+        limit=2_100_000 if request.url.path=="/api/account/library" else 131072
+        if int(length)>limit:return JSONResponse({"detail":"Request body too large"},status_code=413)
     response=await call_next(request)
     response.headers["X-Content-Type-Options"]="nosniff"
     response.headers["Referrer-Policy"]="no-referrer"

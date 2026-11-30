@@ -4,3 +4,5 @@ dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);bo
 #source-links{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:12px}#source-links a{color:var(--accent);text-underline-offset:3px}.art{background:radial-gradient(ellipse at 30% 20%,var(--card-accent,#694b84),transparent 65%),linear-gradient(135deg,#2b214e,#18313b)}
 
 .art[data-genre="Action"]{--card-accent:#77345b}.art[data-genre="Romance"]{--card-accent:#87435e}.art[data-genre="Fantasy"]{--card-accent:#5945a0}.art[data-genre="Comedy"]{--card-accent:#976633}.art[data-genre="Horror"]{--card-accent:#4d294d}.art[data-genre="Sci-Fi"]{--card-accent:#245d81}.art[data-genre="Sports"]{--card-accent:#267f72}.art[data-genre="Slice of Life"]{--card-accent:#4b7854}
+
+[hidden]{display:none!important}.detail-body form{display:grid;gap:12px}.detail-body input{width:100%;min-width:0}

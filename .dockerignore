@@ -7,3 +7,7 @@ __pycache__
 .env*
 data/catalog*.csv
 data/catalog*.manifest.json
+
+data/private/
+*.sqlite3
+*.sqlite3-*

@@ -9,3 +9,7 @@ __pycache__/
 data/catalog.csv
 data/catalog-current.csv
 data/catalog-current.manifest.json
+
+data/private/
+*.sqlite3
+*.sqlite3-*
