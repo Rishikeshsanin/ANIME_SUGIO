@@ -16,5 +16,5 @@ COPY web /app/web
 RUN python -m pip check && useradd --system --uid 10001 --no-create-home sugio
 USER 10001
 EXPOSE 8000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=45s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health',timeout=4).read()"
+HEALTHCHECK --interval=30s --timeout=5s --start-period=45s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:'+__import__('os').environ.get('PORT','8000')+'/api/health',timeout=4).read()"
 CMD ["sh","-c","exec python -m uvicorn sugio.api:app --host 0.0.0.0 --port \"${PORT:-8000}\" --workers 1 --limit-concurrency 24 --timeout-keep-alive 5 --no-proxy-headers"]

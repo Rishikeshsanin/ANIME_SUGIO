@@ -55,6 +55,7 @@ jobs:
           curl --fail http://127.0.0.1:8001/api/health
           python tests/browser_current.py
           python tests/browser_group.py
+          python tests/browser_startup.py
       - name: Optional local account browser acceptance
         run: |
           DB_DIR=$(mktemp -d)

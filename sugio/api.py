@@ -1,4 +1,8 @@
 from functools import lru_cache
+from contextlib import asynccontextmanager
+import logging
+import time
+from starlette.concurrency import run_in_threadpool
 from pathlib import Path
 import os
 from threading import BoundedSemaphore, Lock
@@ -17,7 +21,15 @@ from .engine import VIBES
 
 ROOT=Path(__file__).resolve().parents[1]
 PRODUCTION=os.environ.get("SUGIO_ENV")=="production"
-app=FastAPI(title="ANIME SUGIO",version="2.0.0-dev",docs_url=None if PRODUCTION else "/docs",redoc_url=None if PRODUCTION else "/redoc",openapi_url=None if PRODUCTION else "/openapi.json")
+@asynccontextmanager
+async def lifespan(app):
+    if PRODUCTION:
+        start=time.monotonic()
+        c=await run_in_threadpool(catalog)
+        logging.getLogger("uvicorn.error").info("Catalog ready: %d titles in %.2fs",len(c.df),time.monotonic()-start)
+    yield
+
+app=FastAPI(lifespan=lifespan,title="ANIME SUGIO",version="2.0.0-dev",docs_url=None if PRODUCTION else "/docs",redoc_url=None if PRODUCTION else "/redoc",openapi_url=None if PRODUCTION else "/openapi.json")
 app.include_router(account_router)
 
 @app.exception_handler(RequestValidationError)
@@ -39,6 +51,8 @@ async def security_headers(request,call_next):
     response.headers["X-Frame-Options"]="DENY"
     if request.url.path.startswith("/api/"):
         response.headers["Cache-Control"]="no-store"
+    elif request.url.path in {"/","/static/app.js","/static/style.css","/sw.js"}:
+        response.headers["Cache-Control"]="no-cache"
     return response
 CATALOG_INIT=Lock()
 @lru_cache(maxsize=1)
@@ -101,10 +115,17 @@ def catalog_download():
     if not c.manifest or c.manifest.get("license")!="ODbL-1.0 + DbCL-1.0":raise HTTPException(404,"Only the separately licensed catalog is available for redistribution")
     return FileResponse(c.path,media_type="text/csv",filename="sugio-open-catalog.csv")
 
+def catalog_options(c):
+    return {"genres":[g for g in c.engine.genres if g not in {"Hentai","Erotica","Rx"}],"formats":c.engine.types,"vibes":[{"name":k,"genres":v["genres"],"description":v["copy"]} for k,v in VIBES.items()]}
+
 @app.get("/api/options")
 def options():
+    return catalog_options(catalog())
+
+@app.get("/api/bootstrap")
+def bootstrap():
     c=catalog()
-    return {"genres":[g for g in c.engine.genres if g not in {"Hentai","Erotica","Rx"}],"formats":c.engine.types,"vibes":[{"name":k,"genres":v["genres"],"description":v["copy"]} for k,v in VIBES.items()]}
+    return {"health":health(),"options":catalog_options(c),"page":c.search(limit=24)}
 
 @app.get("/api/anime/{anime_id}")
 def detail(anime_id:int):
@@ -177,6 +198,6 @@ app.mount("/static",StaticFiles(directory=ROOT/"web"),name="static")
 @app.get("/sw.js",include_in_schema=False)
 def service_worker():
     return FileResponse(ROOT/"web/sw.js",media_type="application/javascript",headers={"Cache-Control":"no-cache","Service-Worker-Allowed":"/"})
-@app.get("/")
+@app.api_route("/",methods=["GET","HEAD"])
 def home():
     return FileResponse(ROOT/"web/index.html",headers={"Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"})

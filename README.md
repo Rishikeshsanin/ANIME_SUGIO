@@ -69,3 +69,7 @@ A `render.yaml` blueprint defines a new Docker service on the free plan in Singa
 Related Anime release timeline uses only attributed, untyped catalog relationships; stable IDs, names, year/season ordering, missing date disclosure, alternate title details and estimated viewing time. It does not infer sequel/prequel direction or claim canon order. External catalog links open only on user action; no external scraping.
 
 `python -m tools.evaluate_related data/catalog-current.csv` measures Hit@24, Recall@24 and MRR@24 on 48 fixed-seed catalog-related-title retrieval cases against a genre-only baseline. The relationship metadata is used solely as the test label, not a ranking feature. The evaluation measures related-title retrieval, not user satisfaction, and does not claim a passing quality threshold. CI archives the per-seed report and runs a separate strict PyPI vulnerability scan of exact runtime pins.
+
+## Hosted startup repair
+
+Render logs showed the first `/api/health` request completed about 25 seconds after the shell loaded. Production now initializes the catalog during ASGI startup before accepting traffic, with exact readiness logged. The browser uses a single `/api/bootstrap` response for health, filters and first results; explicit loading, timeout, retry and local-library access replace the empty discovery screen. Correct PORT-aware Docker health check; no-cache shell assets and versioned service worker. Added injected-503 retry regression and one-shot public HTTPS Chromium test. No keepalive or quota bypass.
