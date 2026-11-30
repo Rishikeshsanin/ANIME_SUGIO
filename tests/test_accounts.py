@@ -18,21 +18,27 @@ def test_local_account_isolation_and_revocation(tmp_path,monkeypatch):
     assert bad.status_code==403
     login=a.post("/api/account/register",json={"username":"alice","password":PASSWORD})
     assert login.status_code==200 and "HttpOnly" in login.headers["set-cookie"] and "SameSite=strict" in login.headers["set-cookie"]
-    assert a.post("/api/account/library",json={"revision":0,"items":[ENTRY]}).json()=={"revision":1}
-    assert a.post("/api/account/library",json={"revision":0,"items":[]}).status_code==409
-    assert b.post("/api/account/register",json={"username":"bob","password":PASSWORD}).json()["items"]==[]
+    alice=login.json()["account_id"]
+    assert a.post("/api/account/library",json={"account_id":alice,"revision":0,"items":[ENTRY]}).json()=={"revision":1}
+    assert a.post("/api/account/library",json={"account_id":alice,"revision":0,"items":[]}).status_code==409
+    bob_response=b.post("/api/account/register",json={"username":"bob","password":PASSWORD}).json()
+    assert bob_response["items"]==[]
+    bob=bob_response["account_id"]
     assert b.get("/api/account/session").json()["items"]==[]
-    assert b.post("/api/account/library",json={"revision":0,"items":[{**ENTRY,"progress":8}]}).status_code==200
+    assert b.post("/api/account/library",json={"account_id":alice,"revision":0,"items":[ENTRY]}).status_code==409
+    assert b.post("/api/account/logout",json={"account_id":alice}).status_code==409
+    assert b.post("/api/account/delete",json={"account_id":alice,"password":PASSWORD}).status_code==409
+    assert b.post("/api/account/library",json={"account_id":bob,"revision":0,"items":[{**ENTRY,"progress":8}]}).status_code==200
     assert a.get("/api/account/session").json()["items"][0]["progress"]==3
     old=a.cookies.get("sugio_local_session")
-    assert a.post("/api/account/logout",json={}).status_code==200
+    assert a.post("/api/account/logout",json={"account_id":alice}).status_code==200
     assert a.get("/api/account/session").json()["username"] is None
     a.cookies.set("sugio_local_session",old,path="/api/account")
-    assert a.post("/api/account/library",json={"revision":1,"items":[]}).status_code==401
+    assert a.post("/api/account/library",json={"account_id":alice,"revision":1,"items":[]}).status_code==401
     a.cookies.clear()
     assert a.post("/api/account/login",json={"username":"alice","password":"incorrect-long-password"}).status_code==401
     assert a.post("/api/account/login",json={"username":"alice","password":PASSWORD}).json()["items"][0]["progress"]==3
-    assert a.post("/api/account/delete",json={"password":PASSWORD}).status_code==200
+    assert a.post("/api/account/delete",json={"account_id":alice,"password":PASSWORD}).status_code==200
     assert a.get("/api/account/session").json()["username"] is None
     assert b.get("/api/account/session").json()["items"][0]["progress"]==8
     assert PASSWORD.encode() not in (tmp_path/"account.sqlite3").read_bytes()
