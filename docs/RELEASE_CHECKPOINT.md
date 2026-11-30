@@ -24,3 +24,5 @@ Only Rishikeshsanin/ANIME_SUGIO was changed. Source Sugoi-recs main remained 635
 ## Public preview hardening
 
 Latest green baseline 776ccb6 (46484877790) verified 11 unit/API tests + 1 current-catalog test, four native Chromium flows and Docker. Release-hardening branch adds explicit Render blueprint, free-size container tests, bounded concurrent requests/recovery, one ranking slot in production, private-account and documentation exposure checks, and refined original archive UI. Fresh CI and explicit workspace authorization are required before actual public preview deployment. Not a full production release.
+
+Verified 05828ee: run 46485974880 all 2 jobs successful; 12 unit/API + 1 current catalog test, four native Chromium flows; 0.1 CPU/512 MiB public-mode container, concurrent statuses 200/429/429/200 and subsequent recovery 0.906s. Screenshots artifact 15410226504. Main fast-forwarded to verified revision. Added offline held-fixed related-title proxy evaluation and strict runtime pin vulnerability scan in subsequent revision; new CI results required. This is not a user relevance study or public deployment.
