@@ -1,0 +1,17 @@
+{
+  "name": "ANIME SUGIO",
+  "short_name": "SUGIO",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b0c15",
+  "theme_color": "#0b0c15",
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

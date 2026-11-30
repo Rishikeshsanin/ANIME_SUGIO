@@ -1,0 +1,9 @@
+.git
+.venv
+__pycache__
+.pytest_cache
+*.pkl
+*.png
+.env*
+data/catalog*.csv
+data/catalog*.manifest.json

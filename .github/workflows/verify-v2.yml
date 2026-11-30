@@ -32,7 +32,7 @@ jobs:
       - run: python -m playwright install chromium
       - name: Browser acceptance
         run: |
-          python -m uvicorn sugio.api:app --host 127.0.0.1 --port 8000 > /tmp/sugio-server.log 2>&1 &
+          SUGIO_CATALOG=data/catalog.csv python -m uvicorn sugio.api:app --host 127.0.0.1 --port 8000 > /tmp/sugio-server.log 2>&1 &
           PID=$!
           trap 'kill "$PID" 2>/dev/null || true' EXIT
           for i in $(seq 1 30); do
@@ -41,3 +41,41 @@ jobs:
           done
           curl --fail http://127.0.0.1:8000/api/health
           python tests/browser_smoke.py
+
+      - name: Current catalog browser acceptance
+        run: |
+          SUGIO_CATALOG=data/catalog-current.csv python -m uvicorn sugio.api:app --host 127.0.0.1 --port 8001 > /tmp/sugio-current.log 2>&1 &
+          PID=$!
+          trap 'kill "$PID" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8001/api/health > /dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail http://127.0.0.1:8001/api/health
+          python tests/browser_current.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sugio-browser-evidence
+          path: qa-screenshots/
+          retention-days: 7
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: docker build -t anime-sugio-ci .
+      - name: Bounded production-image smoke
+        run: |
+          set -euo pipefail
+          docker run -d --name sugio-ci --cpus=2 --memory=768m -p 127.0.0.1:8000:8000 anime-sugio-ci
+          trap 'docker logs sugio-ci; docker rm -f sugio-ci >/dev/null' EXIT
+          for i in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8000/api/health > /tmp/health.json; then break; fi
+            sleep 1
+          done
+          python -c 'import json; h=json.load(open("/tmp/health.json")); assert h["titles"]==31011 and h["license"]=="ODbL-1.0 + DbCL-1.0"; print(h)'
+          test "$(docker exec sugio-ci id -u)" = 10001
+          curl --fail --silent http://127.0.0.1:8000/api/anime/1 | python -c 'import json,sys; a=json.load(sys.stdin); assert a["title"] and a["rating"] is None'
+          curl --fail --silent -H 'Content-Type: application/json' -d '{"seeds":[1],"count":6}' http://127.0.0.1:8000/api/recommend | python -c 'import json,sys; a=json.load(sys.stdin)["items"]; assert a and all(x["id"]!=1 for x in a)'

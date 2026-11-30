@@ -40,3 +40,12 @@ SUGIO_CATALOG=data/catalog-current.csv python -m uvicorn sugio.api:app --host 12
 The pinned 2026-47 upstream snapshot is a separate ODbL/DbCL database, not a merge with legacy data. See [data/ATTRIBUTION.md](data/ATTRIBUTION.md). The new catalog has synonyms, first-release season/year, status, studio and related title IDs. No fake ratings, audience figures, exact episode schedules or unlicensed artwork. Current import and tests require fresh CI; no release claim.
 
 Quality iteration: exact resolved version lock from green Chromium run 46481095516 (not a hash lock); request-body and ranking concurrency bounds; separate favorites and watch status, personal ratings, cross-tab sync and clear/export controls; comparison excludes missing signals; reproducible runner benchmark (not a user relevance study). Fresh CI required.
+
+## Release-candidate container (local, no deployment)
+
+```sh
+docker build -t anime-sugio .
+docker run --rm --cpus=2 --memory=768m -p 127.0.0.1:8000:8000 anime-sugio
+```
+
+The non-root image excludes legacy pickle, old artwork and test/browser dependencies. It imports only the pinned attributed catalog at build time; the API requires that catalog in production mode. The license, manifest and derived database are downloadable for source attribution and share-alike access. Browser app shell is cached for offline local library access only; API results and profile requests are not cached, so discovery still needs the local server. Installability on every platform is not yet verified. Full public-release security/license review remains required. Docker base version tag is not digest-pinned. No public deployment or shared infrastructure modification performed.

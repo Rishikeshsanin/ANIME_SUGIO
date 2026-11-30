@@ -28,9 +28,14 @@ async def security_headers(request,call_next):
     return response
 @lru_cache(maxsize=1)
 def catalog():
-    path=Path(os.environ.get("SUGIO_CATALOG",str(ROOT/"data/catalog.csv")))
+    default=ROOT/"data/catalog-current.csv"
+    if not default.is_file():default=ROOT/"data/catalog.csv"
+    path=Path(os.environ.get("SUGIO_CATALOG",str(default)))
     if not path.is_file():raise HTTPException(503,"Catalog not prepared. See README.")
-    return Catalog(path)
+    c=Catalog(path)
+    if os.environ.get("SUGIO_ENV")=="production" and (not c.manifest or c.manifest.get("license")!="ODbL-1.0 + DbCL-1.0"):
+        raise HTTPException(503,"Production mode requires the separate attributed open catalog")
+    return c
 
 class TasteRequest(BaseModel):
     ids:list[int]=Field(default_factory=list,max_length=5000)
@@ -53,6 +58,22 @@ def health():
 @app.get("/api/catalog")
 def search(q:str=Query("",max_length=120),genre:str=Query("",max_length=80),format:str=Query("",max_length=30),limit:int=Query(24,ge=1,le=60),offset:int=Query(0,ge=0,le=100000),year:int|None=Query(None,ge=1907,le=2100),season:str=Query("",max_length=10),status:str=Query("",max_length=10)):
     return catalog().search(q,genre,format,limit,offset,year,season,status)
+
+@app.get("/api/catalog-license")
+def catalog_license():
+    return FileResponse(ROOT/"data/OPEN_DATABASE_LICENSE.txt",media_type="text/plain")
+
+@app.get("/api/catalog-manifest")
+def catalog_manifest():
+    c=catalog()
+    if not c.manifest:raise HTTPException(404,"Legacy catalog has no verified manifest")
+    return c.manifest
+
+@app.get("/api/catalog-download")
+def catalog_download():
+    c=catalog()
+    if not c.manifest or c.manifest.get("license")!="ODbL-1.0 + DbCL-1.0":raise HTTPException(404,"Only the separately licensed catalog is available for redistribution")
+    return FileResponse(c.path,media_type="text/csv",filename="sugio-open-catalog.csv")
 
 @app.get("/api/options")
 def options():
@@ -96,6 +117,9 @@ def discover(vibe:str=Query(...,max_length=80)):
     return {"items":c.discover(VIBES[vibe]["genres"])}
 
 app.mount("/static",StaticFiles(directory=ROOT/"web"),name="static")
+@app.get("/sw.js",include_in_schema=False)
+def service_worker():
+    return FileResponse(ROOT/"web/sw.js",media_type="application/javascript",headers={"Cache-Control":"no-cache","Service-Worker-Allowed":"/"})
 @app.get("/")
 def home():
     return FileResponse(ROOT/"web/index.html",headers={"Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"})
