@@ -68,3 +68,18 @@ def test_compare_unknown_and_request_budget(c,monkeypatch):
     result=c.compare(1,2)
     assert result["rating_gap"] is None and result["audience_gap"] is None
     assert 0<=result["compatibility"]<=100
+
+def test_smart_and_group(c,monkeypatch):
+    monkeypatch.setattr(api,"catalog",lambda:c)
+    client=TestClient(api.app)
+    smart=client.post("/api/smart-search",json={"query":"Like Hero Alpha; under 12 episodes; without Mystery"})
+    assert smart.status_code==200 and smart.json()["seed"]=="Hero Alpha"
+    assert all(x["episodes"]<=12 and "Mystery" not in x["genres"] for x in smart.json()["items"])
+    assert client.post("/api/smart-search",json={"query":"Like Hero Alpha; unknown instruction"}).status_code==422
+    assert c.smart_search("Like Hero Alpha; within 60 minutes")["items"]==[]
+    group=client.post("/api/group-recommend",json={"groups":[["Hero Alpha"],["Hero Beta"]]})
+    assert group.status_code==200 and group.json()["items"]
+    for x in group.json()["items"]:
+        assert x["id"] not in (1,2) and len(x["viewer_affinity"])==2
+        assert x["minimum_affinity"]==min(x["viewer_affinity"])
+    assert client.post("/api/group-recommend",json={"groups":[["Unknown"],["Hero Beta"]]}).status_code==422

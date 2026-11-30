@@ -33,6 +33,7 @@ class Catalog:
         self.ratings=self.df.rating.to_numpy(dtype=float)
         self.members=self.df.members.to_numpy(dtype=int)
         self.episodes=self.df.episodes_num.to_numpy(dtype=float)
+        self.total_minutes=np.array([(safe_int(self.optional(i,"duration_seconds"))*self.episodes[i]/60) if safe_int(self.optional(i,"duration_seconds"))>0 and np.isfinite(self.episodes[i]) and self.episodes[i]>0 else np.nan for i in range(len(self.df))])
         self.aliases={"attack on titan":"shingeki no kyojin","demon slayer":"kimetsu no yaiba","my hero academia":"boku no hero academia"}
         self.adult=np.array([bool(set(clean_genres(g)) & {"Hentai","Erotica","Rx"}) for g in self.df.genre])
     def list_field(self,i,name):
@@ -65,7 +66,16 @@ class Catalog:
             ranked.append((i,(3 if title==q else 2 if title.startswith(q) else 1 if q in title else 0,self.ratings[i],self.members[i],safe_int(self.optional(i,"year")))))
         ranked.sort(key=lambda x:x[1],reverse=True)
         return {"items":[self.item(i) for i,_ in ranked[offset:offset+limit]],"total":len(ranked)}
-    def recommend(self,seeds,exclude=(),negative=(),count=24,variety=.65,genre="",format="",max_episodes=None):
+    def resolve_title(self,title):
+        normalized=normalize_title(title)
+        normalized=self.aliases.get(normalized,normalized)
+        exact=[i for i,t in enumerate(self.titles) if t==normalized and not self.adult[i]]
+        if not exact:
+            exact=[i for i in range(len(self.df)) if not self.adult[i] and normalized in {normalize_title(a) for a in self.list_field(i,"aliases")}]
+        if len(exact)!=1:
+            raise ValueError("Use a unique exact title or alias: "+title[:120])
+        return int(self.df.anime_id.iat[exact[0]])
+    def recommend(self,seeds,exclude=(),negative=(),count=24,variety=.65,genre="",format="",max_episodes=None,exclude_genres=(),max_minutes=None):
         if not seeds: raise ValueError("Choose at least one favorite")
         indices=[self.index(i) for i in dict.fromkeys(seeds)]
         if any(self.adult[i] for i in indices): raise ValueError("Explicit catalog entries are not supported")
@@ -77,10 +87,37 @@ class Catalog:
         penalty=cosine_similarity(matrix[neg_idx],matrix).max(axis=0) if neg_idx else np.zeros(len(self.df))
         score=.78*scores+.15*strongest+.07*self.engine.quality_norm-.18*penalty
         excluded=set(seeds)|set(exclude)|set(negative)
+        return self._select(indices,similarity,scores,strongest,score,excluded,count,variety,genre,format,max_episodes,exclude_genres,max_minutes)
+
+    def group_recommend(self,groups,count=24,exclude=(),max_episodes=None,max_minutes=None):
+        if not 2<=len(groups)<=4 or any(not 1<=len(g)<=6 for g in groups):raise ValueError("Use 2–4 viewers with 1–6 titles each")
+        resolved=[[self.resolve_title(title) for title in group] for group in groups]
+        all_ids=list(dict.fromkeys(i for group in resolved for i in group))
+        indices=[self.index(i) for i in all_ids]
+        matrix=self.engine.matrix
+        similarity=cosine_similarity(matrix[indices],matrix)
+        pos={aid:i for i,aid in enumerate(all_ids)}
+        affinities=np.stack([similarity[[pos[aid] for aid in dict.fromkeys(group)]].mean(axis=0) for group in resolved])
+        mean=affinities.mean(axis=0); minimum=affinities.min(axis=0)
+        strongest=similarity.max(axis=0)
+        score=.60*mean+.30*minimum+.10*self.engine.quality_norm
+        score[minimum<.12]=-1
+        items=self._select(indices,similarity,mean,strongest,score,set(all_ids)|set(exclude),count,.65,"","",max_episodes,(),max_minutes)
+        for item in items:
+            fit=affinities[:,self.index(item["id"])]
+            item["viewer_affinity"]=[round(float(x),3) for x in fit]
+            item["minimum_affinity"]=round(float(fit.min()),3)
+        return {"viewers":[[self.item(self.index(aid))["title"] for aid in group] for group in resolved],"items":items}
+
+    def _select(self,indices,similarity,scores,strongest,score,excluded,count,variety,genre,format,max_episodes,exclude_genres,max_minutes):
+        matrix=self.engine.matrix
+        excluded_genres=set(exclude_genres)
         candidates=[]
         for i in np.argsort(-score,kind="stable"):
             if self.adult[i] or int(self.df.anime_id.iat[i]) in excluded or strongest[i]<.25 or score[i]<=0: continue
             if genre and genre not in self.genre_sets[i]: continue
+            if excluded_genres&self.genre_sets[i]:continue
+            if max_minutes is not None and (not np.isfinite(self.total_minutes[i]) or self.total_minutes[i]>max_minutes):continue
             if format and self.formats[i]!=format: continue
             if max_episodes is not None and (not np.isfinite(self.episodes[i]) or self.episodes[i]<=0 or self.episodes[i]>max_episodes): continue
             candidates.append(int(i))
@@ -103,6 +140,27 @@ class Catalog:
             shared=sorted(set(clean_genres(self.df.iloc[nearest].genre)) & set(clean_genres(self.df.iloc[i].genre)))
             out.append({**self.item(i),"relevance":round(float(scores[i]),3),"rank_score":round(best_score,4),"reason":f"Closest to {self.df.iloc[nearest]['name']}"+("; shared "+", ".join(shared[:4]) if shared else "; shared catalog features")})
         return out
+
+    def smart_search(self,query,exclude=()):
+        parts=[p.strip() for p in query.split(";") if p.strip()]
+        if not parts or not parts[0].lower().startswith("like "):raise ValueError("Start with Like <anime title>; then add supported semicolon-separated filters")
+        seed=self.resolve_title(parts[0][5:].strip())
+        filters={}; forbidden=[]
+        genre_map={g.casefold():g for g in self.engine.genres}
+        for clause in parts[1:]:
+            value=clause.casefold()
+            m=re.fullmatch(r"(?:under|at most) (\d{1,4}) episodes?",value)
+            if m and 1<=int(m.group(1))<=2000:filters["max_episodes"]=int(m.group(1));continue
+            m=re.fullmatch(r"(?:within|at most) (\d{1,5}) minutes?",value)
+            if m and 1<=int(m.group(1))<=10080:filters["max_minutes"]=int(m.group(1));continue
+            if value.startswith("without ") and value[8:] in genre_map:forbidden.append(genre_map[value[8:]]);continue
+            if value.startswith("with ") and value[5:] in genre_map:filters["genre"]=genre_map[value[5:]];continue
+            if value in {"movies","movie","tv"}:filters["format"]="Movie" if value!="tv" else "TV";continue
+            raise ValueError("Unsupported filter: "+clause[:80])
+        if len(forbidden)>8:raise ValueError("Choose up to 8 excluded genres")
+        if filters.get("genre") in forbidden:raise ValueError("The same genre cannot be required and excluded")
+        filters["exclude_genres"]=forbidden
+        return {"seed":self.item(self.index(seed))["title"],"filters":filters,"items":self.recommend([seed],exclude=exclude,**filters)}
 
     def compare(self,a,b):
         i,j=self.index(a),self.index(b)

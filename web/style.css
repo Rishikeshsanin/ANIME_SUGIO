@@ -6,3 +6,5 @@ dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);bo
 .art[data-genre="Action"]{--card-accent:#77345b}.art[data-genre="Romance"]{--card-accent:#87435e}.art[data-genre="Fantasy"]{--card-accent:#5945a0}.art[data-genre="Comedy"]{--card-accent:#976633}.art[data-genre="Horror"]{--card-accent:#4d294d}.art[data-genre="Sci-Fi"]{--card-accent:#245d81}.art[data-genre="Sports"]{--card-accent:#267f72}.art[data-genre="Slice of Life"]{--card-accent:#4b7854}
 
 [hidden]{display:none!important}.detail-body form{display:grid;gap:12px}.detail-body input{width:100%;min-width:0}
+
+textarea{font:inherit;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;resize:vertical;width:100%;margin-top:6px}.group-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px;margin:12px 0}.panel form{display:grid;gap:12px;max-width:850px}.panel form button{justify-self:start}.panel form input{width:100%;min-width:0}

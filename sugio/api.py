@@ -60,6 +60,18 @@ class Recommendation(BaseModel):
     genre:str=Field(default="",max_length=80)
     format:str=Field(default="",max_length=30)
     max_episodes:int|None=Field(default=None,ge=1,le=2000)
+    exclude_genres:list[str]=Field(default_factory=list,max_length=8)
+    max_minutes:int|None=Field(default=None,ge=1,le=10080)
+
+class SmartRequest(BaseModel):
+    query:str=Field(min_length=5,max_length=300)
+    exclude:list[int]=Field(default_factory=list,max_length=5000)
+
+class GroupRequest(BaseModel):
+    groups:list[list[str]]=Field(min_length=2,max_length=4)
+    exclude:list[int]=Field(default_factory=list,max_length=5000)
+    max_episodes:int|None=Field(default=None,ge=1,le=2000)
+    max_minutes:int|None=Field(default=None,ge=1,le=10080)
 
 @app.get("/api/health")
 def health():
@@ -106,6 +118,21 @@ def recommend(body:Recommendation):
     if not RANKING_SLOTS.acquire(blocking=False):raise HTTPException(429,"Recommendation service busy; retry shortly")
     try:return {"items":catalog().recommend(**body.model_dump())}
     except KeyError:raise HTTPException(404,"Unknown favorite title")
+    except ValueError as e:raise HTTPException(422,str(e))
+    finally:RANKING_SLOTS.release()
+
+@app.post("/api/smart-search")
+def smart_search(body:SmartRequest):
+    if not RANKING_SLOTS.acquire(blocking=False):raise HTTPException(429,"Recommendation service busy")
+    try:return catalog().smart_search(body.query,body.exclude)
+    except ValueError as e:raise HTTPException(422,str(e))
+    finally:RANKING_SLOTS.release()
+
+@app.post("/api/group-recommend")
+def group_recommend(body:GroupRequest):
+    if any(not 1<=len(g)<=6 or any(not 1<=len(t.strip())<=120 for t in g) for g in body.groups):raise HTTPException(422,"Use 1–6 exact titles per viewer")
+    if not RANKING_SLOTS.acquire(blocking=False):raise HTTPException(429,"Recommendation service busy")
+    try:return catalog().group_recommend(**body.model_dump())
     except ValueError as e:raise HTTPException(422,str(e))
     finally:RANKING_SLOTS.release()
 
